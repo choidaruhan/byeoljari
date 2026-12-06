@@ -1,0 +1,33 @@
+{
+  "name": "byeoljari",
+  "version": "0.1.0",
+  "description": "Find the right agent skill for the task, and load only that one.",
+  "type": "module",
+  "bin": {
+    "byeol": "./bin/byeol.mjs"
+  },
+  "exports": {
+    ".": "./src/search.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "eval": "node bin/byeol.mjs eval --verbose"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "agent-skills",
+    "skill",
+    "router",
+    "search"
+  ],
+  "files": [
+    "bin",
+    "src",
+    "eval",
+    "README.md"
+  ]
+}
