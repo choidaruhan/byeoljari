@@ -1,8 +1,6 @@
 //! byeoljari - find the right agent skill for the task, and load only that one.
 
-mod embed;
 mod eval;
-mod retrieve;
 mod search;
 mod visibility;
 
@@ -10,8 +8,7 @@ use std::process::ExitCode;
 
 use serde_json::json;
 
-use retrieve::retrieve;
-use search::{bm25_rank, default_root, load_skills};
+use search::{default_root, search};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,7 +29,6 @@ fn main() -> ExitCode {
         "show" | "off" => run_show(),
         "status" => run_status(rest),
         "eval" => run_eval(rest),
-        "debug" => run_debug(rest),
         other => {
             eprintln!("byeol: unknown command \"{other}\". Run \"byeol help\".");
             ExitCode::from(2)
@@ -107,7 +103,7 @@ fn run_find(args: &[String]) -> ExitCode {
     }
 
     let root = default_root();
-    let (rows, hits, mode) = retrieve(&query, if show_all { usize::MAX } else { limit }, &root);
+    let (rows, hits) = search(&query, if show_all { usize::MAX } else { limit }, &root);
     let hidden = rows.iter().filter(|s| s.hidden).count();
 
     if json_out {
@@ -127,7 +123,6 @@ fn run_find(args: &[String]) -> ExitCode {
         let payload = json!({
             "query": query,
             "root": root.display().to_string(),
-            "mode": mode,
             "totalSkills": rows.len(),
             "hidden": hidden,
             "results": results,
@@ -138,11 +133,10 @@ fn run_find(args: &[String]) -> ExitCode {
 
     println!("query: {query}");
     println!(
-        "library: {} skills ({} hidden, {} visible) · retrieval: {}",
+        "library: {} skills ({} hidden, {} visible)",
         rows.len(),
         hidden,
-        rows.len().saturating_sub(hidden),
-        mode
+        rows.len().saturating_sub(hidden)
     );
     println!();
     if hits.is_empty() {
@@ -199,54 +193,6 @@ fn run_status(args: &[String]) -> ExitCode {
     println!("hidden by the skill itself: {}", s.native_hidden);
     println!("core (visible): {}", s.core.join(", "));
     println!("visible now: {}", s.visible);
-    ExitCode::SUCCESS
-}
-
-fn run_debug(args: &[String]) -> ExitCode {
-    let query = args.join(" ").trim().to_string();
-    if query.is_empty() {
-        eprintln!("byeol debug: missing query");
-        return ExitCode::from(2);
-    }
-    let root = default_root();
-    let rows = load_skills(&root);
-    println!("bm25:");
-    for h in bm25_rank(&query, &rows).iter().take(8) {
-        println!("  {:.3}  {}", h.score, h.id);
-    }
-    let Some(cell) = embed::shared_model() else {
-        eprintln!("embedding model unavailable");
-        return ExitCode::SUCCESS;
-    };
-    let Ok(mut model) = cell.lock() else {
-        eprintln!("embedding model lock failed");
-        return ExitCode::SUCCESS;
-    };
-    let Some(index) = embed::ensure_index(&mut model, &root) else {
-        eprintln!("embedding index unavailable");
-        return ExitCode::SUCCESS;
-    };
-    let Some(qv) = embed::query_vector(&mut model, &query) else {
-        eprintln!("query embedding failed");
-        return ExitCode::SUCCESS;
-    };
-    println!("embedding:");
-    for (id, sim) in embed::rank(&index, &qv).iter().take(10) {
-        println!("  {:.4}  {}", sim, id);
-    }
-
-    // Sanity probes: the query should be closer to "debugging" than "retrospective".
-    let probes = [
-        "passage: debugging bugs and diagnosing failures in code",
-        "passage: conduct a retrospective on a coding session",
-        "passage: design a landing page hero",
-    ];
-    if let Ok(vectors) = model.embed(probes, None) {
-        println!("probe cosines:");
-        for (text, v) in probes.iter().zip(vectors.iter()) {
-            println!("  {:.4}  {}", embed::cosine(&qv, v), text);
-        }
-    }
     ExitCode::SUCCESS
 }
 
@@ -311,7 +257,6 @@ fn run_eval(args: &[String]) -> ExitCode {
         println!();
     }
     let pct = |n: usize| format!("{:.1}%", n as f64 / result.total as f64 * 100.0);
-    println!("mode: {}", result.mode);
     println!("cases: {}", result.total);
     println!("precision@1: {}/{} ({})", result.p1, result.total, pct(result.p1));
     println!("recall@3:    {}/{} ({})", result.r3, result.total, pct(result.r3));

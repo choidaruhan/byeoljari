@@ -4,8 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::retrieve::retrieve;
-use crate::search::load_skills;
+use crate::search::{load_skills, search};
 
 #[derive(Debug, Deserialize)]
 pub struct Case {
@@ -41,7 +40,6 @@ pub struct EvalResult {
     pub p1: usize,
     pub r3: usize,
     pub r5: usize,
-    pub mode: String,
     pub by_domain: BTreeMap<String, DomainStat>,
     pub rows: Vec<Row>,
 }
@@ -50,13 +48,11 @@ pub fn run(cases: &[Case], limit: usize, root: &Path) -> EvalResult {
     let mut p1 = 0;
     let mut r3 = 0;
     let mut r5 = 0;
-    let mut mode = String::from("bm25");
     let mut by_domain: BTreeMap<String, DomainStat> = BTreeMap::new();
     let mut rows = Vec::new();
 
     for c in cases {
-        let (_, hits, m) = retrieve(&c.query, limit, root);
-        mode = m.to_string();
+        let (_, hits) = search(&c.query, limit, root);
         let ids: Vec<String> = hits.iter().map(|h| h.id.clone()).collect();
         let is_p1 = ids.first().map(|id| c.expected.contains(id)).unwrap_or(false);
         let is_r3 = ids.iter().take(3).any(|id| c.expected.contains(id));
@@ -94,7 +90,6 @@ pub fn run(cases: &[Case], limit: usize, root: &Path) -> EvalResult {
         p1,
         r3,
         r5,
-        mode,
         by_domain,
         rows,
     }
