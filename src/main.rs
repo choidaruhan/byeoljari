@@ -4,7 +4,10 @@ mod eval;
 mod search;
 mod visibility;
 
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 
@@ -29,6 +32,7 @@ fn main() -> ExitCode {
         "show" | "off" => run_show(),
         "status" => run_status(rest),
         "eval" => run_eval(rest),
+        "stats" => run_stats(rest),
         other => {
             eprintln!("byeol: unknown command \"{other}\". Run \"byeol help\".");
             ExitCode::from(2)
@@ -45,7 +49,8 @@ usage:
   byeol hide [--core \"a,b,c\"]
   byeol show
   byeol status [--core \"a,b,c\"]
-  byeol eval [--verbose] [--json]
+  byeol eval [--verbose] [--json] [--set <name>]
+  byeol stats [--json]
   byeol version
 
 library: {}",
@@ -105,6 +110,7 @@ fn run_find(args: &[String]) -> ExitCode {
     let root = default_root();
     let (rows, hits) = search(&query, if show_all { usize::MAX } else { limit }, &root);
     let hidden = rows.iter().filter(|s| s.hidden).count();
+    log_query(&query, &hits);
 
     if json_out {
         let results: Vec<_> = hits
@@ -286,6 +292,104 @@ fn run_eval(args: &[String]) -> ExitCode {
                 p(s.r5)
             );
         }
+    }
+    ExitCode::SUCCESS
+}
+
+fn data_dir() -> PathBuf {
+    if let Ok(x) = std::env::var("XDG_DATA_HOME") {
+        if !x.is_empty() {
+            return PathBuf::from(x).join("byeoljari");
+        }
+    }
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+        .join(".local")
+        .join("share")
+        .join("byeoljari")
+}
+
+fn log_query(query: &str, hits: &[search::Hit]) {
+    if std::env::var("BYEOLJARI_NO_LOG").is_ok() {
+        return;
+    }
+    let path = data_dir().join("queries.jsonl");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let top5: Vec<&str> = hits.iter().take(5).map(|h| h.id.as_str()).collect();
+    let entry = json!({
+        "ts": ts,
+        "query": query,
+        "top1": hits.first().map(|h| h.id.clone()),
+        "top5": top5,
+    });
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        use std::io::Write;
+        let _ = writeln!(file, "{entry}");
+    }
+}
+
+fn run_stats(args: &[String]) -> ExitCode {
+    let path = data_dir().join("queries.jsonl");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let rows: Vec<serde_json::Value> = text
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+
+    let mut unique: HashSet<String> = HashSet::new();
+    let mut picks: HashMap<String, usize> = HashMap::new();
+    for r in &rows {
+        if let Some(q) = r.get("query").and_then(|v| v.as_str()) {
+            unique.insert(q.to_string());
+        }
+        if let Some(id) = r.get("top1").and_then(|v| v.as_str()) {
+            *picks.entry(id.to_string()).or_default() += 1;
+        }
+    }
+    let mut ranked: Vec<(String, usize)> = picks.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    if args.iter().any(|a| a == "--json") {
+        let payload = json!({
+            "path": path.display().to_string(),
+            "queries": rows.len(),
+            "unique": unique.len(),
+            "top1": ranked.iter().take(20)
+                .map(|(id, n)| json!({"id": id, "count": n}))
+                .collect::<Vec<_>>(),
+            "recent": rows.iter().rev().take(10).collect::<Vec<_>>(),
+        });
+        println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+        return ExitCode::SUCCESS;
+    }
+
+    println!(
+        "log: {} ({} queries, {} unique)",
+        path.display(),
+        rows.len(),
+        unique.len()
+    );
+    if rows.is_empty() {
+        return ExitCode::SUCCESS;
+    }
+    println!("\ntop picks:");
+    for (id, n) in ranked.iter().take(10) {
+        println!("  {n:>4}  {id}");
+    }
+    println!("\nrecent:");
+    for r in rows.iter().rev().take(5) {
+        let q = r.get("query").and_then(|v| v.as_str()).unwrap_or("-");
+        let id = r.get("top1").and_then(|v| v.as_str()).unwrap_or("-");
+        println!("  {q}  ->  {id}");
     }
     ExitCode::SUCCESS
 }

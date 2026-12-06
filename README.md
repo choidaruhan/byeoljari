@@ -28,6 +28,7 @@ byeol hide          # hide all but the core skills
 byeol show          # restore the full catalog
 byeol status        # counts and core list
 byeol eval --set heldout-en   # routing quality
+byeol stats                   # local query log summary
 ```
 
 **Search in English keywords.** The skill descriptions are English, so the
@@ -113,6 +114,19 @@ Labels: `debugging`, `security`, `accessibility`, `design`, `animation`,
 The label is a **soft prior** (weight 0.6): a specific keyword in the task can
 still outrank it. On the same 20 cases: plain queries 70% recall@5, labelled
 queries 90%, and end-to-end 85%.
+
+## Logging
+
+`byeol find` appends one JSON line per query to
+`$XDG_DATA_HOME/byeoljari/queries.jsonl` (default `~/.local/share/byeoljari/`).
+Fields: `ts`, `query`, `top1`, `top5`. Nothing leaves the machine.
+
+```bash
+byeol stats          # counts, top picks, recent queries
+byeol stats --json
+```
+
+Disable with `BYEOLJARI_NO_LOG=1`; redirect with `XDG_DATA_HOME`.
 
 ## Aliases
 
