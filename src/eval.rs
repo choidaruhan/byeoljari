@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::search::{load_skills, search};
+use crate::search::{bm25_rank, load_skills};
 
 #[derive(Debug, Deserialize)]
 pub struct Case {
@@ -50,9 +50,11 @@ pub fn run(cases: &[Case], limit: usize, root: &Path) -> EvalResult {
     let mut r5 = 0;
     let mut by_domain: BTreeMap<String, DomainStat> = BTreeMap::new();
     let mut rows = Vec::new();
+    let skills = load_skills(root);
 
     for c in cases {
-        let (_, hits) = search(&c.query, limit, root);
+        let mut hits = bm25_rank(&c.query, &skills);
+        hits.truncate(limit);
         let ids: Vec<String> = hits.iter().map(|h| h.id.clone()).collect();
         let is_p1 = ids.first().map(|id| c.expected.contains(id)).unwrap_or(false);
         let is_r3 = ids.iter().take(3).any(|id| c.expected.contains(id));
