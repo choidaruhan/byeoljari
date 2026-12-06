@@ -1,0 +1,787 @@
+[
+  {
+    "domain": "engineering",
+    "query": "사이트가 갑자기 하얗게 나와요",
+    "expect": [
+      "debugging-and-error-recovery",
+      "diagnosing-bugs",
+      "frontend-ui-engineering"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "빌드가 어제부터 안 돼요",
+    "expect": [
+      "debugging-and-error-recovery",
+      "diagnosing-bugs",
+      "ci-cd-and-automation"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "로그인하면 계속 튕겨요",
+    "expect": [
+      "diagnosing-bugs",
+      "debugging-and-error-recovery",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "같은 에러가 랜덤으로 나요",
+    "expect": [
+      "diagnosing-bugs",
+      "debugging-and-error-recovery"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "메모리가 계속 늘어나요",
+    "expect": [
+      "performance-optimization",
+      "diagnosing-bugs"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "느려터졌어요 최적화 좀",
+    "expect": [
+      "performance-optimization",
+      "vercel-optimize"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "이 코드 왜 이렇게 복잡해요",
+    "expect": [
+      "code-simplification",
+      "codebase-design"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "함수가 300줄이에요 쪼개줘",
+    "expect": [
+      "code-simplification",
+      "codebase-design"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "커밋 여러 개를 하나로 합치고 싶어요",
+    "expect": [
+      "git-workflow-and-versioning"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "배포했는데 문제가 생겨서 되돌려야 해요",
+    "expect": [
+      "shipping-and-launch",
+      "deprecation-and-migration",
+      "ci-cd-and-automation"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "버튼이 너무 촌스러워요",
+    "expect": [
+      "impeccable",
+      "ui-ux-pro-max",
+      "frontend-ui-engineering"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "폰트 뭐가 좋을까요",
+    "expect": [
+      "ui-ux-pro-max",
+      "design-system",
+      "impeccable"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "다크모드 색이 이상해요",
+    "expect": [
+      "impeccable",
+      "ui-ux-pro-max",
+      "design-system"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "카드 간격이 안 맞아요",
+    "expect": [
+      "ui-ux-pro-max",
+      "frontend-ui-engineering",
+      "impeccable"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "스크롤할 때 부드럽게 움직이면 좋겠어요",
+    "expect": [
+      "animate",
+      "gestures",
+      "choreograph"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "모바일에서 버튼이 잘 안 눌려요",
+    "expect": [
+      "mobile-native",
+      "break-ui",
+      "web-design-guidelines"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "화면이 로딩될 때 덜컥거려요",
+    "expect": [
+      "fix-layout-shift",
+      "animation-performance"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "키보드만으로도 쓸 수 있게 해줘",
+    "expect": [
+      "accessibility-engineering",
+      "web-design-guidelines"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "랜딩페이지가 너무 AI가 만든 것 같아요",
+    "expect": [
+      "design-taste-frontend",
+      "impeccable"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "우리 브랜드 색으로 테마 만들어줘",
+    "expect": [
+      "theme-factory",
+      "design-system",
+      "brand"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "회사 로고 들어간 공문서 만들어줘",
+    "expect": [
+      "docx"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "계약서 PDF에서 글자만 뽑아줘",
+    "expect": [
+      "pdf"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "발표자료 슬라이드 만들어줘",
+    "expect": [
+      "pptx"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "엑셀 시트 합계가 안 맞아요",
+    "expect": [
+      "xlsx"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "이 문장이 어색한지 봐줘",
+    "expect": [
+      "copy-editing",
+      "writing-guidelines"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "블로그 글 톤을 바꿔줘",
+    "expect": [
+      "writing-guidelines",
+      "copy-editing"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "회의록을 정리해줘",
+    "expect": [
+      "doc-coauthoring",
+      "writing-guidelines"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "PDF 합치고 페이지 지워줘",
+    "expect": [
+      "pdf"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "CSV를 엑셀로 바꿔줘",
+    "expect": [
+      "xlsx"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "제안서 목차 잡아줘",
+    "expect": [
+      "doc-coauthoring"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "이번 주 커뮤니티 반응 정리해줘",
+    "expect": [
+      "last30days"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "레딧에서 요즘 반응 보고 싶어요",
+    "expect": [
+      "last30days"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "이 방법론 관련 선행연구 조사해줘",
+    "expect": [
+      "literature-review",
+      "paper-lookup",
+      "research-lookup"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "최신 연구 동향 정리해줘",
+    "expect": [
+      "literature-review",
+      "research-lookup",
+      "last30days"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "이 DOI로 인용 정보 뽑아줘",
+    "expect": [
+      "paper-lookup",
+      "citation-management"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "참고문헌 BibTeX 만들어줘",
+    "expect": [
+      "citation-management",
+      "pyzotero"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "Zotero 라이브러리에서 찾아줘",
+    "expect": [
+      "pyzotero"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "웹페이지를 마크다운으로 저장해줘",
+    "expect": [
+      "defuddle",
+      "markitdown",
+      "liteparse"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "PDF 여러 개 내용 요약해줘",
+    "expect": [
+      "liteparse",
+      "markitdown",
+      "pdf"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "경쟁사가 어떻게 성장했는지 조사해줘",
+    "expect": [
+      "reverse-engineer-marketing",
+      "competitor-profiling"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "광고 문구 써줘",
+    "expect": [
+      "copywriting",
+      "ad-creative"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "구글 광고 성과가 안 좋아요",
+    "expect": [
+      "ads",
+      "ad-creative",
+      "analytics"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "검색 순위가 떨어졌어요",
+    "expect": [
+      "seo-audit",
+      "ai-seo"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "AI 검색에 우리 사이트가 안 나와요",
+    "expect": [
+      "ai-seo"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "이메일 시퀀스 만들어줘",
+    "expect": [
+      "emails"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "이탈률을 줄이고 싶어요",
+    "expect": [
+      "churn-prevention",
+      "onboarding"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "무료 플랜을 없애야 할까요",
+    "expect": [
+      "pricing",
+      "offers"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "론칭 계획 짜줘",
+    "expect": [
+      "launch",
+      "marketing-plan"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "A/B 테스트 설계해줘",
+    "expect": [
+      "ab-testing"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "전환 추적이 안 돼요",
+    "expect": [
+      "conversion-tracking",
+      "analytics"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "세포 타입별로 나눠줘",
+    "expect": [
+      "scanpy",
+      "scvi-tools",
+      "anndata"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "유전자 발현 차이 분석",
+    "expect": [
+      "pydeseq2",
+      "scanpy"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "리간드 결합 자세 예측해줘",
+    "expect": [
+      "diffdock",
+      "rdkit"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "SMILES로 성질 예측",
+    "expect": [
+      "rdkit",
+      "datamol",
+      "deepchem"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "단백질 구조 예측",
+    "expect": [
+      "esm",
+      "tamarind"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "이 데이터 정규분포인지 봐줘",
+    "expect": [
+      "statistical-analysis",
+      "statsmodels"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "표본 크기 계산해줘",
+    "expect": [
+      "statistical-power"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "베이지안 모델 짜줘",
+    "expect": [
+      "pymc"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "시계열 예측해줘",
+    "expect": [
+      "timesfm-forecasting",
+      "statsmodels"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "논문 그림을 출판용으로 다듬어줘",
+    "expect": [
+      "scientific-visualization",
+      "matplotlib"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "이 사이트 로그인해서 확인해줘",
+    "expect": [
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "폼 자동으로 채워줘",
+    "expect": [
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "스크린샷 찍어줘",
+    "expect": [
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "체크아웃 플로우 끝까지 돌려봐",
+    "expect": [
+      "webapp-testing",
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "콘솔 에러 확인해줘",
+    "expect": [
+      "browser-testing-with-devtools",
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "상품 가격을 매일 수집하고 싶어",
+    "expect": [
+      "agent-browser",
+      "parallel-web"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "사이트 느린지 재봐줘",
+    "expect": [
+      "performance-optimization",
+      "browser-testing-with-devtools"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "모바일 화면으로 보고 싶어",
+    "expect": [
+      "agent-browser",
+      "mobile-native"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "페이지를 PDF로 저장해줘",
+    "expect": [
+      "agent-browser",
+      "pdf"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "로그인 쿠키 재사용하고 싶어",
+    "expect": [
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "중간에 컴퓨터가 꺼져도 이어서 하고 싶어",
+    "expect": [
+      "planning-with-files"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "이 대화를 티켓으로 만들어줘",
+    "expect": [
+      "to-tickets",
+      "to-spec"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "이 기능 명세서 써줘",
+    "expect": [
+      "to-spec",
+      "spec-driven-development"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "작업 순서 정해줘",
+    "expect": [
+      "planning-and-task-breakdown",
+      "to-tickets"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "세션 끝나기 전에 인수인계 문서",
+    "expect": [
+      "handoff"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "이번 스프린트 회고",
+    "expect": [
+      "retro"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "이슈 트리아지 해줘",
+    "expect": [
+      "triage"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "내 계획 좀 압박해줘",
+    "expect": [
+      "grill-me",
+      "grilling",
+      "doubt-driven-development"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "아이디어를 구체화하고 싶어",
+    "expect": [
+      "idea-refine",
+      "interview-me"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "위험 시나리오 점검",
+    "expect": [
+      "what-if-oracle"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "우리 코드 보안 감사해줘",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "SQL 인젝션 위험 있나",
+    "expect": [
+      "security-and-hardening",
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "로그인 세션 안전한지 봐줘",
+    "expect": [
+      "security-and-hardening",
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "의존성 취약점 확인",
+    "expect": [
+      "security-and-hardening",
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "프롬프트 인젝션 점검",
+    "expect": [
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "업로드 경로 조작 취약점",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "API 인증 뚫리는지 테스트",
+    "expect": [
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "CI 비밀키 노출됐는지",
+    "expect": [
+      "security-audit",
+      "ci-cd-and-automation"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "권한 체크 빠진 곳 찾아줘",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "해킹 관점에서 리뷰",
+    "expect": [
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "툴 정의해서 외부 API 연결",
+    "expect": [
+      "mcp-builder"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "스킬 설명을 더 잘 쓰고 싶어",
+    "expect": [
+      "skill-creator",
+      "writing-for-agents"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "AGENTS.md 다듬어줘",
+    "expect": [
+      "writing-for-agents"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "옵시디언에서 표 만들고 싶어",
+    "expect": [
+      "obsidian-bases"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "옵시디언 캔버스로 마인드맵",
+    "expect": [
+      "json-canvas",
+      "obsidian-markdown"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "옵시디언 플러그인 디버깅",
+    "expect": [
+      "obsidian-cli"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "웹 클리퍼로 저장",
+    "expect": [
+      "defuddle"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "슬랙용 움짤 만들어줘",
+    "expect": [
+      "slack-gif-creator"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "코드베이스 구조 지도 그려줘",
+    "expect": [
+      "graphify",
+      "improve-codebase-architecture"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "같은 카드가 반복되는데 정리",
+    "expect": [
+      "code-simplification",
+      "codebase-design"
+    ]
+  }
+]

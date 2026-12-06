@@ -1,6 +1,8 @@
 //! byeoljari - find the right agent skill for the task, and load only that one.
 
+mod embed;
 mod eval;
+mod retrieve;
 mod search;
 mod visibility;
 
@@ -8,7 +10,8 @@ use std::process::ExitCode;
 
 use serde_json::json;
 
-use search::{default_root, search};
+use retrieve::retrieve;
+use search::{bm25_rank, default_root, load_skills};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -29,6 +32,7 @@ fn main() -> ExitCode {
         "show" | "off" => run_show(),
         "status" => run_status(rest),
         "eval" => run_eval(rest),
+        "debug" => run_debug(rest),
         other => {
             eprintln!("byeol: unknown command \"{other}\". Run \"byeol help\".");
             ExitCode::from(2)
@@ -103,7 +107,7 @@ fn run_find(args: &[String]) -> ExitCode {
     }
 
     let root = default_root();
-    let (rows, hits) = search(&query, if show_all { usize::MAX } else { limit }, &root);
+    let (rows, hits, mode) = retrieve(&query, if show_all { usize::MAX } else { limit }, &root);
     let hidden = rows.iter().filter(|s| s.hidden).count();
 
     if json_out {
@@ -123,6 +127,7 @@ fn run_find(args: &[String]) -> ExitCode {
         let payload = json!({
             "query": query,
             "root": root.display().to_string(),
+            "mode": mode,
             "totalSkills": rows.len(),
             "hidden": hidden,
             "results": results,
@@ -133,10 +138,11 @@ fn run_find(args: &[String]) -> ExitCode {
 
     println!("query: {query}");
     println!(
-        "library: {} skills ({} hidden, {} visible)",
+        "library: {} skills ({} hidden, {} visible) · retrieval: {}",
         rows.len(),
         hidden,
-        rows.len().saturating_sub(hidden)
+        rows.len().saturating_sub(hidden),
+        mode
     );
     println!();
     if hits.is_empty() {
@@ -196,16 +202,76 @@ fn run_status(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn run_eval(args: &[String]) -> ExitCode {
-    // Embedded at build time so the installed binary does not depend on the repo.
-    let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/cases.json"));
+fn run_debug(args: &[String]) -> ExitCode {
+    let query = args.join(" ").trim().to_string();
+    if query.is_empty() {
+        eprintln!("byeol debug: missing query");
+        return ExitCode::from(2);
+    }
+    let root = default_root();
+    let rows = load_skills(&root);
+    println!("bm25:");
+    for h in bm25_rank(&query, &rows).iter().take(8) {
+        println!("  {:.3}  {}", h.score, h.id);
+    }
+    let Some(cell) = embed::shared_model() else {
+        eprintln!("embedding model unavailable");
+        return ExitCode::SUCCESS;
+    };
+    let Ok(mut model) = cell.lock() else {
+        eprintln!("embedding model lock failed");
+        return ExitCode::SUCCESS;
+    };
+    let Some(index) = embed::ensure_index(&mut model, &root) else {
+        eprintln!("embedding index unavailable");
+        return ExitCode::SUCCESS;
+    };
+    let Some(qv) = embed::query_vector(&mut model, &query) else {
+        eprintln!("query embedding failed");
+        return ExitCode::SUCCESS;
+    };
+    println!("embedding:");
+    for (id, sim) in embed::rank(&index, &qv).iter().take(10) {
+        println!("  {:.4}  {}", sim, id);
+    }
+
+    // Sanity probes: the query should be closer to "debugging" than "retrospective".
+    let probes = [
+        "passage: debugging bugs and diagnosing failures in code",
+        "passage: conduct a retrospective on a coding session",
+        "passage: design a landing page hero",
+    ];
+    if let Ok(vectors) = model.embed(probes, None) {
+        println!("probe cosines:");
+        for (text, v) in probes.iter().zip(vectors.iter()) {
+            println!("  {:.4}  {}", embed::cosine(&qv, v), text);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn run_eval(args: &[String]) -> ExitCode {    // Embedded at build time so the installed binary does not depend on the repo.
+    let heldout = args.iter().any(|a| a == "--heldout");
+    let text = if heldout {
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout.json"))
+    } else {
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/cases.json"))
+    };
     let cases: Vec<eval::Case> = match serde_json::from_str(text) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("byeol eval: invalid embedded cases.json: {e}");
+            eprintln!("byeol eval: invalid embedded eval data: {e}");
             return ExitCode::from(2);
         }
     };
+    let unknown = eval::unknown_expectations(&cases, &default_root());
+    if !unknown.is_empty() {
+        eprintln!(
+            "warning: {} expected skill id(s) are not installed: {}",
+            unknown.len(),
+            unknown.join(", ")
+        );
+    }
     let limit = value_of(args, "--limit")
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(5);
@@ -224,9 +290,25 @@ fn run_eval(args: &[String]) -> ExitCode {
         println!();
     }
     let pct = |n: usize| format!("{:.1}%", n as f64 / result.total as f64 * 100.0);
+    println!("mode: {}", result.mode);
     println!("cases: {}", result.total);
     println!("precision@1: {}/{} ({})", result.p1, result.total, pct(result.p1));
     println!("recall@3:    {}/{} ({})", result.r3, result.total, pct(result.r3));
     println!("recall@5:    {}/{} ({})", result.r5, result.total, pct(result.r5));
+
+    if result.by_domain.len() > 1 || !result.by_domain.contains_key("all") {
+        println!("\nby domain:");
+        for (domain, s) in &result.by_domain {
+            let p = |n: usize| format!("{:.0}%", n as f64 / s.total as f64 * 100.0);
+            println!(
+                "  {:<12} n={:<3} p@1={:<5} r@3={:<5} r@5={}",
+                domain,
+                s.total,
+                p(s.p1),
+                p(s.r3),
+                p(s.r5)
+            );
+        }
+    }
     ExitCode::SUCCESS
 }

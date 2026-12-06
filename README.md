@@ -63,27 +63,58 @@ user task
 Hiding adds `disable-model-invocation: true  # byeoljari` to each `SKILL.md`.
 Only the advertised list changes; files, scripts, and IDs stay intact.
 
+## Retrieval modes
+
+| Mode | Env | Behavior |
+| --- | --- | --- |
+| auto (default) | — | BM25 fast path (~10 ms); embeddings only when the top BM25 score is weak |
+| always | `BYEOLJARI_EMBED=always` | always fuse BM25 + embeddings |
+| off | `BYEOLJARI_EMBED=0` | BM25 only (~10 ms) |
+
+Embedding models (local, ONNX): `multilingual-e5-small` (default, ~120 MB) or
+`BYEOLJARI_EMBED_MODEL=mpnet` (multilingual mpnet, better quality, ~1 s cold start).
+The index is cached under `~/.cache/byeoljari/`.
+
 ## Quality
 
-`byeol eval` on 36 Korean/English cases:
+Two evaluation sets:
 
-| metric | value |
-| --- | ---: |
-| precision@1 | 91.7% |
-| recall@3 | 100% |
-| recall@5 | 100% |
+| set | what it is | precision@1 | recall@3 | recall@5 |
+| --- | --- | ---: | ---: | ---: |
+| `eval/cases.json` (36) | development cases, tuned | 91.7% | 100% | 100% |
+| `eval/heldout.json` (100) | colloquial Korean, never tuned on — BM25 | 25% | 35% | 39% |
+| held-out, auto hybrid (e5-small) | | 30% | 47% | 54% |
+| held-out, always hybrid (mpnet) | | 34% | 56% | 64% |
 
-The eval set is tuned, so treat precision@1 as an upper bound. A held-out,
-colloquial set is the next milestone.
+The 91.7% is an upper bound: it is measured on the cases used to tune the
+scorer. The held-out set is the honest number. Local embeddings improve
+held-out recall@5 from 39% to 54–64%, but colloquial Korean → English skill
+descriptions remains the hard part, and per-query model startup makes `always`
+too slow for interactive use.
+
+Next experiments, in order:
+
+1. Have the agent translate/summarize the task into English keywords before
+   calling `byeol find` (free in the agent loop; BM25 then works on its strong side).
+2. A warm daemon so the embedding model stays loaded (query latency ~50 ms).
+3. A stronger multilingual model / query expansion for the remaining gap.
 
 ## Development
 
 ```bash
-cargo test           # 13 tests (search + visibility)
-cargo run -- eval    # routing quality
+cargo test                       # 14 tests (search, visibility, YAML parsing)
+cargo run -- eval                # development set
+cargo run -- eval --heldout      # honest held-out set
+BYEOLJARI_EMBED=always cargo run -- eval --heldout   # hybrid
 ```
 
 The original JavaScript implementation is kept under `js/` for reference.
+
+### macOS build note
+
+ONNX Runtime's CoreML objects reference `___isPlatformVersionAtLeast`, which is
+missing when Rust links with `-nodefaultlibs`. `build.rs` links the clang
+runtime (`libclang_rt.osx.a`) to resolve it; no RUSTFLAGS are needed.
 
 ## Limitations
 

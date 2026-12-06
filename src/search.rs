@@ -320,15 +320,32 @@ fn parse_frontmatter(text: &str) -> Option<&str> {
     None
 }
 
-fn field<'a>(fm: &'a str, key: &str) -> Option<&'a str> {
-    for line in fm.lines() {
-        if let Some(rest) = line.strip_prefix(key) {
-            if let Some(value) = rest.strip_prefix(':') {
-                let v = value.trim();
-                let v = v.trim_matches(|c| c == '"' || c == '\'');
-                return Some(v);
+fn field(fm: &str, key: &str) -> Option<String> {
+    let lines: Vec<&str> = fm.lines().collect();
+    for (i, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix(key) else {
+            continue;
+        };
+        let Some(value) = rest.strip_prefix(':') else {
+            continue;
+        };
+        let v = value.trim();
+        // YAML block scalars: `description: >-` followed by indented lines.
+        if matches!(v, ">" | ">-" | "|" | "|-") {
+            let mut parts = Vec::new();
+            for next in &lines[i + 1..] {
+                if next.trim().is_empty() {
+                    continue;
+                }
+                if next.starts_with(' ') || next.starts_with('\t') {
+                    parts.push(next.trim());
+                } else {
+                    break;
+                }
             }
+            return Some(parts.join(" "));
         }
+        return Some(v.trim_matches(|c| c == '"' || c == '\'').to_string());
     }
     None
 }
@@ -362,8 +379,8 @@ pub fn load_skills(root: &Path) -> Vec<Skill> {
             continue;
         };
         let fm = parse_frontmatter(&text).unwrap_or("");
-        let name = field(fm, "name").unwrap_or(&id).to_string();
-        let description = field(fm, "description").unwrap_or("").to_string();
+        let name = field(fm, "name").unwrap_or_else(|| id.clone());
+        let description = field(fm, "description").unwrap_or_default();
         rows.push(Skill {
             id_tokens: tokenize(&id.replace(['-', '_'], " ")).into_iter().collect(),
             name_tokens: tokenize(&name).into_iter().collect(),
@@ -401,18 +418,17 @@ fn translation_suffix(id: &str) -> bool {
     SUFFIXES.iter().any(|s| id.ends_with(s))
 }
 
-pub fn search(query: &str, limit: usize, root: &Path) -> (Vec<Skill>, Vec<Hit>) {
-    let rows = load_skills(root);
+pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
     let weights = build_query_weights(query);
     if weights.is_empty() {
-        return (rows, Vec::new());
+        return Vec::new();
     }
     let q: Vec<String> = weights.keys().cloned().collect();
 
     let mut df: HashMap<String, usize> = HashMap::new();
     for t in &q {
         let mut n = 0;
-        for s in &rows {
+        for s in rows {
             if s.id_tokens.contains(t) || s.name_tokens.contains(t) || s.desc_tokens.contains(t) {
                 n += 1;
             }
@@ -425,7 +441,7 @@ pub fn search(query: &str, limit: usize, root: &Path) -> (Vec<Skill>, Vec<Hit>) 
     let phrase = normalized_phrase(query);
 
     let mut hits = Vec::new();
-    for s in &rows {
+    for s in rows {
         let mut id_score = 0.0;
         let mut name_score = 0.0;
         let mut desc_score = 0.0;
@@ -496,6 +512,13 @@ pub fn search(query: &str, limit: usize, root: &Path) -> (Vec<Skill>, Vec<Hit>) 
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| a.id.cmp(&b.id))
     });
+    hits
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn search(query: &str, limit: usize, root: &Path) -> (Vec<Skill>, Vec<Hit>) {
+    let rows = load_skills(root);
+    let mut hits = bm25_rank(query, &rows);
     hits.truncate(limit);
     (rows, hits)
 }
@@ -539,6 +562,24 @@ mod tests {
         assert!(t.contains(&"last".to_string()));
         assert!(t.contains(&"30".to_string()));
         assert!(t.contains(&"days".to_string()));
+    }
+
+    #[test]
+    fn reads_yaml_block_scalar_descriptions() {
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("byeoljari-block-{n}"));
+        std::fs::create_dir_all(dir.join("x")).unwrap();
+        std::fs::write(
+            dir.join("x").join("SKILL.md"),
+            "---\nname: x\ndescription: >-\n  line one\n  line two\n---\n",
+        )
+        .unwrap();
+        let rows = load_skills(&dir);
+        assert_eq!(rows[0].description, "line one line two");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
