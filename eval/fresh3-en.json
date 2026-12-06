@@ -1,0 +1,31 @@
+[
+  { "domain": "engineering", "query": "debugging: worker process exits with code 137", "expect": ["debugging-and-error-recovery", "diagnosing-bugs", "performance-optimization"] },
+  { "domain": "engineering", "query": "refactor: replace nested callbacks with async await", "expect": ["code-simplification", "codebase-design"] },
+
+  { "domain": "design", "query": "design: pricing cards look unbalanced", "expect": ["ui-ux-pro-max", "impeccable", "frontend-ui-engineering"] },
+  { "domain": "design", "query": "animation: dropdown opens with a visible jump", "expect": ["animate", "choreograph", "review-animations"] },
+
+  { "domain": "documents", "query": "documents: convert scanned receipts to searchable pdf", "expect": ["pdf"] },
+  { "domain": "documents", "query": "documents: make a 10 slide investor deck", "expect": ["pptx", "slides"] },
+
+  { "domain": "research", "query": "research: summarize arxiv papers on agents", "expect": ["paper-lookup", "literature-review", "research-lookup"] },
+  { "domain": "research", "query": "research: track twitter sentiment about our launch", "expect": ["last30days"] },
+
+  { "domain": "marketing", "query": "marketing: improve trial to paid conversion", "expect": ["cro", "onboarding", "paywalls"] },
+  { "domain": "marketing", "query": "marketing: find directories to list our startup", "expect": ["directory-submissions", "launch"] },
+
+  { "domain": "science", "query": "science: annotate cell types in scrna seq", "expect": ["scanpy", "scvi-tools", "anndata"] },
+  { "domain": "science", "query": "science: run a power analysis for an ab test", "expect": ["statistical-power", "ab-testing"] },
+
+  { "domain": "browser", "query": "browser: verify the cookie banner blocks signup", "expect": ["agent-browser", "webapp-testing"] },
+  { "domain": "browser", "query": "browser: capture a screenshot of the checkout error", "expect": ["agent-browser"] },
+
+  { "domain": "planning", "query": "planning: turn this spec into parallel tasks", "expect": ["to-tickets", "planning-and-task-breakdown"] },
+  { "domain": "planning", "query": "planning: write a handoff for the next session", "expect": ["handoff"] },
+
+  { "domain": "security", "query": "security: check for ssrf in image fetch", "expect": ["security-audit", "security-and-hardening"] },
+  { "domain": "security", "query": "security: audit oauth redirect uri validation", "expect": ["security-audit", "security-and-hardening"] },
+
+  { "domain": "misc", "query": "architecture: explain how billing and auth connect", "expect": ["graphify", "codebase-design"] },
+  { "domain": "misc", "query": "skill: improve the trigger description of our skill", "expect": ["writing-for-agents", "skill-creator"] }
+]

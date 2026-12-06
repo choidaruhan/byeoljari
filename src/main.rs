@@ -218,6 +218,10 @@ fn run_eval(args: &[String]) -> ExitCode {
         "fresh2-plain" => {
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/fresh2-plain.json"))
         }
+        "fresh3-en" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/fresh3-en.json")),
+        "fresh3-plain" => {
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/fresh3-plain.json"))
+        }
         "heldout-ko-30" => {
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-ko-30.json"))
         }

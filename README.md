@@ -65,9 +65,6 @@ Only the advertised list changes; files, scripts, and IDs stay intact.
 
 ## Quality
 
-Held-out sets contain colloquial Korean, translated only for the English set.
-Nothing in them was used to tune the scorer.
-
 | set | precision@1 | recall@3 | recall@5 |
 | --- | ---: | ---: | ---: |
 | development, 36 (tuned) | 91.7% | 100% | 100% |
@@ -77,21 +74,26 @@ Nothing in them was used to tune the scorer.
 | val English, 50 — with aliases | 92% | 100% | 100% |
 | fresh blind English, 50 | 48% | 74% | 74% |
 | fresh2 English, 20 — plain | 45% | 70% | 70% |
-| **fresh2 English, 20 — capability label** | **65%** | **75%** | **90%** |
+| fresh2 English, 20 — capability label | 65% | 75% | 90% |
+| fresh3 English, 20 — plain | 30% | 55% | 70% |
+| **fresh3 English, 20 — capability label** | **65%** | **85%** | **95%** |
 
-End-to-end (blind, fresh2 20, capability labels):
+End-to-end (blind: top-5 given to a fresh model with no expected answers).
 
-| metric | value |
-| --- | ---: |
-| selection accuracy | **17/20 (85%)** |
-| oracle (a correct skill was in top-5) | 18/20 |
-| picked correctly when a correct skill was available | 17/18 (94.4%) |
+| set | selection accuracy | oracle |
+| --- | ---: | ---: |
+| fresh blind, 50 | 35/50 (70%) | 37/50 |
+| fresh2, 20 (labels) | 17/20 (85%) | 18/20 |
+| **fresh3, 20 (labels)** | **19/20 (95%)** | 19/20 |
+| fresh2 + fresh3, 40 | 36/40 (90%) | 37/40 |
 
-The dev/val numbers were optimistic: the alias table was written after
-inspecting the first 100 held-out failures, so those halves share the tuning
-distribution. The fresh sets use new phrasings. fresh2 was used to tune the label
-weighting, so it is a dev set too; a fresh3 set is needed for a final unbiased
-number.
+fresh3 was written after the label work and measured once, without tuning. It is
+the current unbiased number; the only miss is a retrieval gap (`trial to paid
+conversion` → `cro`/`paywalls` were not in the top 5). The model picked
+correctly in 19/19 cases where a correct skill was available.
+
+Caveats: 20 cases give roughly a ±10% confidence interval, and the dev/val rows
+are optimistic because aliases were written after inspecting seen failures.
 
 ## Capability labels
 

@@ -1,0 +1,164 @@
+[
+  {
+    "domain": "engineering",
+    "query": "worker process exits with code 137",
+    "expect": [
+      "debugging-and-error-recovery",
+      "diagnosing-bugs",
+      "performance-optimization"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "replace nested callbacks with async await",
+    "expect": [
+      "code-simplification",
+      "codebase-design"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "pricing cards look unbalanced",
+    "expect": [
+      "ui-ux-pro-max",
+      "impeccable",
+      "frontend-ui-engineering"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "dropdown opens with a visible jump",
+    "expect": [
+      "animate",
+      "choreograph",
+      "review-animations"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "convert scanned receipts to searchable pdf",
+    "expect": [
+      "pdf"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "make a 10 slide investor deck",
+    "expect": [
+      "pptx",
+      "slides"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "summarize arxiv papers on agents",
+    "expect": [
+      "paper-lookup",
+      "literature-review",
+      "research-lookup"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "track twitter sentiment about our launch",
+    "expect": [
+      "last30days"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "improve trial to paid conversion",
+    "expect": [
+      "cro",
+      "onboarding",
+      "paywalls"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "find directories to list our startup",
+    "expect": [
+      "directory-submissions",
+      "launch"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "annotate cell types in scrna seq",
+    "expect": [
+      "scanpy",
+      "scvi-tools",
+      "anndata"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "run a power analysis for an ab test",
+    "expect": [
+      "statistical-power",
+      "ab-testing"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "verify the cookie banner blocks signup",
+    "expect": [
+      "agent-browser",
+      "webapp-testing"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "capture a screenshot of the checkout error",
+    "expect": [
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "turn this spec into parallel tasks",
+    "expect": [
+      "to-tickets",
+      "planning-and-task-breakdown"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "write a handoff for the next session",
+    "expect": [
+      "handoff"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "check for ssrf in image fetch",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "audit oauth redirect uri validation",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "explain how billing and auth connect",
+    "expect": [
+      "graphify",
+      "codebase-design"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "improve the trigger description of our skill",
+    "expect": [
+      "writing-for-agents",
+      "skill-creator"
+    ]
+  }
+]
