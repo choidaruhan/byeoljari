@@ -1,0 +1,393 @@
+[
+  {
+    "domain": "engineering",
+    "query": "web page blank white screen suddenly",
+    "expect": [
+      "debugging-and-error-recovery",
+      "diagnosing-bugs",
+      "frontend-ui-engineering"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "login keeps crashing kicked out session failure",
+    "expect": [
+      "diagnosing-bugs",
+      "debugging-and-error-recovery",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "memory usage keeps growing leak",
+    "expect": [
+      "performance-optimization",
+      "diagnosing-bugs"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "code too complex simplify refactor",
+    "expect": [
+      "code-simplification",
+      "codebase-design"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "squash multiple commits into one rebase",
+    "expect": [
+      "git-workflow-and-versioning"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "button looks ugly redesign ui polish",
+    "expect": [
+      "impeccable",
+      "ui-ux-pro-max",
+      "frontend-ui-engineering"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "dark mode colors wrong theme contrast",
+    "expect": [
+      "impeccable",
+      "ui-ux-pro-max",
+      "design-system",
+      "ui-styling"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "smooth scroll animation motion",
+    "expect": [
+      "animate",
+      "gestures",
+      "choreograph"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "layout shift content jumps on load",
+    "expect": [
+      "fix-layout-shift",
+      "animation-performance"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "landing page looks generic AI generated redesign",
+    "expect": [
+      "design-taste-frontend",
+      "impeccable"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "create official document docx with logo",
+    "expect": [
+      "docx"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "create presentation slide deck pptx",
+    "expect": [
+      "pptx"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "proofread awkward sentence",
+    "expect": [
+      "copy-editing",
+      "writing-guidelines"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "summarize meeting notes",
+    "expect": [
+      "doc-coauthoring",
+      "writing-guidelines"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "convert csv to xlsx spreadsheet",
+    "expect": [
+      "xlsx"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "community reaction this week summary reddit",
+    "expect": [
+      "last30days"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "prior work literature review methodology research",
+    "expect": [
+      "literature-review",
+      "paper-lookup",
+      "research-lookup"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "doi citation metadata lookup",
+    "expect": [
+      "paper-lookup",
+      "citation-management"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "search zotero library references",
+    "expect": [
+      "pyzotero"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "summarize multiple pdf documents extract text",
+    "expect": [
+      "liteparse",
+      "markitdown",
+      "pdf"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "write ad copy headline",
+    "expect": [
+      "copywriting",
+      "ad-creative"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "search ranking dropped seo audit",
+    "expect": [
+      "seo-audit",
+      "ai-seo"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "email sequence automation",
+    "expect": [
+      "emails"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "pricing remove free plan tiers",
+    "expect": [
+      "pricing",
+      "offers"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "design a/b test experiment significance",
+    "expect": [
+      "ab-testing"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "single cell cluster cell types scanpy",
+    "expect": [
+      "scanpy",
+      "scvi-tools",
+      "anndata"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "ligand binding pose prediction docking",
+    "expect": [
+      "diffdock",
+      "rdkit"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "protein structure prediction",
+    "expect": [
+      "esm",
+      "tamarind"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "sample size power calculation",
+    "expect": [
+      "statistical-power"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "time series forecasting model",
+    "expect": [
+      "timesfm-forecasting",
+      "statsmodels"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "log into website verify browser automation",
+    "expect": [
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "take a browser screenshot",
+    "expect": [
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "check browser console errors",
+    "expect": [
+      "browser-testing-with-devtools",
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "measure website performance speed",
+    "expect": [
+      "performance-optimization",
+      "browser-testing-with-devtools"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "save web page as pdf",
+    "expect": [
+      "agent-browser",
+      "pdf"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "persist plan files recover after crash",
+    "expect": [
+      "planning-with-files"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "write feature specification requirements spec",
+    "expect": [
+      "to-spec",
+      "spec-driven-development"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "handoff document session summary",
+    "expect": [
+      "handoff"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "triage issues labels",
+    "expect": [
+      "triage"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "refine idea clarify concept interview",
+    "expect": [
+      "idea-refine",
+      "interview-me"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "security audit codebase vulnerabilities",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "audit login session security authentication",
+    "expect": [
+      "security-and-hardening",
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "prompt injection security review",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "api authentication bypass test",
+    "expect": [
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "missing authorization checks access control",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "build mcp server tool external api",
+    "expect": [
+      "mcp-builder"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "improve agents.md instructions for agents",
+    "expect": [
+      "writing-for-agents"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "obsidian canvas mind map json canvas",
+    "expect": [
+      "json-canvas",
+      "obsidian-markdown"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "web clipper save markdown defuddle",
+    "expect": [
+      "defuddle"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "map codebase architecture dependency graph",
+    "expect": [
+      "graphify",
+      "improve-codebase-architecture"
+    ]
+  }
+]

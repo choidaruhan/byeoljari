@@ -293,6 +293,7 @@ pub struct Skill {
     pub hidden: bool,
     id_tokens: HashSet<String>,
     name_tokens: HashSet<String>,
+    alias_tokens: HashSet<String>,
     desc_tokens: HashSet<String>,
     desc_lower: String,
 }
@@ -364,6 +365,38 @@ fn is_hidden(fm: &str) -> bool {
     false
 }
 
+fn aliases_path() -> PathBuf {
+    if let Ok(p) = std::env::var("BYEOLJARI_ALIASES") {
+        if !p.is_empty() {
+            return PathBuf::from(p);
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    Path::new(&home)
+        .join(".config")
+        .join("byeoljari")
+        .join("aliases.json")
+}
+
+const DEFAULT_ALIASES: &str = include_str!("../aliases/default.json");
+
+fn load_aliases() -> HashMap<String, Vec<String>> {
+    if std::env::var("BYEOLJARI_NO_ALIASES").is_ok() {
+        return HashMap::new();
+    }
+    let mut map: HashMap<String, Vec<String>> =
+        serde_json::from_str(DEFAULT_ALIASES).unwrap_or_default();
+    // A user file adds to the bundled defaults.
+    if let Ok(text) = fs::read_to_string(aliases_path()) {
+        if let Ok(user) = serde_json::from_str::<HashMap<String, Vec<String>>>(&text) {
+            for (id, list) in user {
+                map.entry(id).or_default().extend(list);
+            }
+        }
+    }
+    map
+}
+
 pub fn load_skills(root: &Path) -> Vec<Skill> {
     let mut rows = Vec::new();
     let Ok(entries) = fs::read_dir(root) else {
@@ -384,6 +417,7 @@ pub fn load_skills(root: &Path) -> Vec<Skill> {
         rows.push(Skill {
             id_tokens: tokenize(&id.replace(['-', '_'], " ")).into_iter().collect(),
             name_tokens: tokenize(&name).into_iter().collect(),
+            alias_tokens: HashSet::new(),
             desc_tokens: tokenize(&description).into_iter().collect(),
             desc_lower: description.to_lowercase(),
             hidden: is_hidden(fm),
@@ -391,6 +425,20 @@ pub fn load_skills(root: &Path) -> Vec<Skill> {
             name,
             description,
         });
+    }
+
+    let aliases = load_aliases();
+    if !aliases.is_empty() {
+        for s in &mut rows {
+            let Some(list) = aliases.get(&s.id) else { continue };
+            let mut tokens = HashSet::new();
+            for alias in list {
+                for t in tokenize(alias) {
+                    tokens.insert(t);
+                }
+            }
+            s.alias_tokens = tokens;
+        }
     }
     rows
 }
@@ -429,7 +477,11 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
     for t in &q {
         let mut n = 0;
         for s in rows {
-            if s.id_tokens.contains(t) || s.name_tokens.contains(t) || s.desc_tokens.contains(t) {
+            if s.id_tokens.contains(t)
+                || s.name_tokens.contains(t)
+                || s.alias_tokens.contains(t)
+                || s.desc_tokens.contains(t)
+            {
                 n += 1;
             }
         }
@@ -444,6 +496,7 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
     for s in rows {
         let mut id_score = 0.0;
         let mut name_score = 0.0;
+        let mut alias_score = 0.0;
         let mut desc_score = 0.0;
         let mut primary_matched = 0usize;
         let mut matched: Vec<String> = Vec::new();
@@ -454,8 +507,10 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
                 Some((if char_len(&s.id) <= 3 { 1.8 } else { 3.0 }, 0))
             } else if s.name_tokens.contains(t) {
                 Some((2.6, 1))
+            } else if s.alias_tokens.contains(t) {
+                Some((2.2, 2))
             } else if s.desc_tokens.contains(t) {
-                Some((1.0, 2))
+                Some((1.0, 3))
             } else {
                 None
             };
@@ -463,6 +518,7 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
                 match slot {
                     0 => id_score += w * hit,
                     1 => name_score += w * hit,
+                    2 => alias_score += w * hit,
                     _ => desc_score += w * hit,
                 }
                 if !matched.contains(t) {
@@ -475,7 +531,7 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
         }
 
         let length_norm = 1.0 / (1.0 + s.desc_tokens.len() as f64 / 30.0).sqrt();
-        let mut score = id_score + name_score + desc_score * length_norm;
+        let mut score = id_score + name_score + alias_score + desc_score * length_norm;
         if phrase.len() >= 5 && s.desc_lower.contains(&phrase) {
             score += 3.5;
         }

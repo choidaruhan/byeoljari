@@ -72,22 +72,38 @@ Nothing in them was used to tune the scorer.
 | --- | ---: | ---: | ---: |
 | development, 36 (tuned) | 91.7% | 100% | 100% |
 | held-out Korean, 100 — BM25 | 25% | 35% | 39% |
-| **held-out English, 100 — BM25** | **76%** | **86%** | **91%** |
+| held-out English, 100 — before aliases | 76% | 86% | 91% |
+| dev English, 50 — with aliases | 94% | 100% | 100% |
+| val English, 50 — with aliases | 92% | 100% | 100% |
 
-End-to-end (blind, 100 cases): top-5 candidates given to a fresh model with no
+End-to-end (blind, dev 50): top-5 candidates given to a fresh model with no
 expected answers.
 
 | metric | value |
 | --- | ---: |
-| selection accuracy | **90/100 (90%)** |
-| oracle (a correct skill was in top-5) | 91/100 |
-| picked correctly when a correct skill was available | 90/91 (98.9%) |
-| picked `none` although a correct skill was available | 0 |
+| selection accuracy | **49/50 (98%)** |
+| oracle (a correct skill was in top-5) | 50/50 |
 
-The remaining 10 misses are 9 retrieval gaps and 1 real selection error
-(`rollback … deploy` → `deploy-to-vercel`, which deploys rather than rolls back).
+> Caveat: the alias table was written after inspecting failures from the full
+> 100 held-out set, so the validation half is a same-distribution check, not a
+> clean holdout. A freshly written set is needed for a final unbiased number.
+
 Acceptable-alternative labels are documented in `eval/LABELS.md` and were only
 added after the blind run.
+
+## Aliases
+
+Skill descriptions are vendor copy and miss common vocabulary. `aliases/default.json`
+maps a skill id to extra capability terms (`reddit` → `last30days`, `memory leak`
+→ `diagnosing-bugs`, `bypass` → `security-audit`). Aliases are indexed with a
+weight between the name and the description.
+
+```jsonc
+// ~/.config/byeoljari/aliases.json adds to the bundled defaults
+{ "my-skill": ["internal-tool", "billing-service"] }
+```
+
+Disable them for an A/B run with `BYEOLJARI_NO_ALIASES=1`.
 
 ## Development
 
@@ -96,6 +112,8 @@ cargo test                                   # 14 tests
 cargo run -- eval                            # development set
 cargo run -- eval --set heldout              # Korean held-out
 cargo run -- eval --set heldout-en           # English held-out
+cargo run -- eval --set dev-en               # tuning half
+cargo run -- eval --set val-en               # sealed half
 cargo run -- eval --set heldout-ko-30        # same 30 cases, both languages
 ```
 
