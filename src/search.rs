@@ -190,19 +190,59 @@ fn strip_particle(word: &str) -> String {
     word.to_string()
 }
 
+fn is_vowel(c: char) -> bool {
+    matches!(c, 'a' | 'e' | 'i' | 'o' | 'u' | 'y')
+}
+
+fn push_stem(out: &mut HashSet<String>, s: String) {
+    if char_len(&s) >= 3 && s.chars().any(is_vowel) {
+        out.insert(s);
+    }
+}
+
+fn add_stem_variants(base: &str, out: &mut HashSet<String>) {
+    let chars: Vec<char> = base.chars().collect();
+    let mut doubled = false;
+    if chars.len() >= 4 {
+        let last = chars[chars.len() - 1];
+        let prev = chars[chars.len() - 2];
+        // running -> runn -> run, planning -> plann -> plan, debugging -> debugg -> debug
+        if last == prev && last.is_ascii_alphabetic() && !matches!(last, 'l' | 's' | 'z') {
+            let mut trimmed = base.to_string();
+            trimmed.pop();
+            push_stem(out, trimmed);
+            doubled = true;
+        }
+    }
+    push_stem(out, base.to_string());
+    // parsing -> pars -> parse, using -> us -> use
+    if !doubled && !base.ends_with('e') && base.chars().any(is_vowel) {
+        push_stem(out, format!("{base}e"));
+    }
+}
+
 fn add_english_variants(w: &str, out: &mut HashSet<String>) {
     let n = w.len();
     if n > 4 && w.ends_with("ies") {
-        out.insert(format!("{}y", &w[..n - 3]));
+        push_stem(out, format!("{}y", &w[..n - 3]));
     }
     if n > 4 && w.ends_with("ing") {
-        out.insert(w[..n - 3].to_string());
+        add_stem_variants(&w[..n - 3], out);
     }
-    if n > 3 && w.ends_with('s') {
-        out.insert(w[..n - 1].to_string());
+    if n > 3 && w.ends_with('s') && !w.ends_with("ss") && !w.ends_with("ies") {
+        push_stem(out, w[..n - 1].to_string());
+        if n > 4
+            && (w.ends_with("ses")
+                || w.ends_with("xes")
+                || w.ends_with("zes")
+                || w.ends_with("ches")
+                || w.ends_with("shes"))
+        {
+            push_stem(out, w[..n - 2].to_string());
+        }
     }
     if n > 5 && w.ends_with("ed") {
-        out.insert(w[..n - 2].to_string());
+        add_stem_variants(&w[..n - 2], out);
     }
     if w.chars().any(|c| c.is_ascii_digit()) {
         let mut part = String::new();
@@ -227,7 +267,7 @@ fn add_english_variants(w: &str, out: &mut HashSet<String>) {
     }
 }
 
-pub fn tokenize(text: &str) -> Vec<String> {
+fn normalized_words(text: &str) -> Vec<String> {
     let lower = text.to_lowercase();
     let mut normalized = String::with_capacity(lower.len() + 8);
     let mut prev: Option<char> = None;
@@ -245,13 +285,19 @@ pub fn tokenize(text: &str) -> Vec<String> {
         }
         prev = Some(c);
     }
+    normalized
+        .split_whitespace()
+        .map(str::to_string)
+        .collect()
+}
 
+pub fn tokenize(text: &str) -> Vec<String> {
     let mut out: HashSet<String> = HashSet::new();
-    for raw in normalized.split_whitespace() {
-        if char_len(raw) < 2 || STOP.contains(&raw) {
+    for raw in normalized_words(text) {
+        if char_len(&raw) < 2 || STOP.contains(&raw.as_str()) {
             continue;
         }
-        let w = strip_particle(raw);
+        let w = strip_particle(&raw);
         if char_len(&w) < 2 || STOP.contains(&w.as_str()) {
             continue;
         }
@@ -301,15 +347,161 @@ fn split_label(text: &str) -> Option<(&str, &str)> {
         .map(|(label, _)| (*label, rest))
 }
 
-pub fn build_query_weights(text: &str) -> HashMap<String, f64> {
-    let mut weights: HashMap<String, f64> = HashMap::new();
+#[derive(Debug, Clone)]
+struct QueryUnit {
+    word: String,
+    surface: HashSet<String>,
+    tokens: Vec<(String, f64)>,
+}
+
+#[derive(Debug, Clone)]
+struct QueryPlan {
+    weights: HashMap<String, f64>,
+    units: Vec<QueryUnit>,
+}
+
+fn insert_token(tokens: &mut Vec<(String, f64)>, token: String, weight: f64) {
+    if let Some(existing) = tokens.iter_mut().find(|(t, _)| *t == token) {
+        if weight > existing.1 {
+            existing.1 = weight;
+        }
+    } else {
+        tokens.push((token, weight));
+    }
+}
+
+fn build_query(text: &str) -> QueryPlan {
     let (label, body) = match split_label(text) {
         Some((label, body)) => (Some(label), body),
         None => (None, text),
     };
 
+    // One unit per query word. Inflections and bigrams are alternatives for
+    // matching and coverage; synonyms are attached below.
+    #[derive(Clone, Copy)]
+    enum WordKind {
+        Unit,
+        Short,
+        Stop,
+    }
+
+    let mut units = Vec::new();
+    let mut words: Vec<(String, WordKind)> = Vec::new();
+    for raw in normalized_words(body) {
+        let w = strip_particle(&raw);
+        if w.is_empty() {
+            continue;
+        }
+        if STOP.contains(&w.as_str()) {
+            words.push((w, WordKind::Stop));
+            continue;
+        }
+        if char_len(&w) < 2 {
+            // "글", "폼" are content words, not noise. Keep them for synonyms.
+            words.push((w, WordKind::Short));
+            continue;
+        }
+
+        let mut tokens: Vec<(String, f64)> = Vec::new();
+        insert_token(&mut tokens, w.clone(), 1.0);
+        if w.chars().any(is_hangul) {
+            let chars: Vec<char> = w.chars().collect();
+            for pair in chars.windows(2) {
+                insert_token(&mut tokens, pair.iter().collect(), 1.0);
+            }
+        } else {
+            let mut variants = HashSet::new();
+            add_english_variants(&w, &mut variants);
+            for t in variants {
+                insert_token(&mut tokens, t, 1.0);
+            }
+        }
+        let surface = tokens.iter().map(|(t, _)| t.clone()).collect();
+        units.push(QueryUnit {
+            word: w.clone(),
+            surface,
+            tokens,
+        });
+        words.push((w, WordKind::Unit));
+    }
+
+    let mut weight_only: Vec<(String, f64)> = Vec::new();
+
+    // Korean keys match the longest word prefix, so "로그인" means login, not
+    // log, and "블로그" does not match "로그". Short content words ("글", "폼")
+    // and stems inside stop phrases ("만들어줘") still count; plain stopwords
+    // only add weight, not coverage.
+    for (word, kind) in &words {
+        if !word.chars().any(is_hangul) {
+            continue;
+        }
+        let best = SYNONYMS
+            .iter()
+            .filter(|(ko, _)| !ko.is_ascii() && word.starts_with(ko))
+            .max_by_key(|(ko, _)| ko.chars().count());
+        let Some((ko, en)) = best else { continue };
+        let weight = if STRONG_SYNONYMS.contains(ko) { 0.85 } else { 0.55 };
+        let expansions = tokenize(en);
+        match kind {
+            WordKind::Unit => {
+                if let Some(unit) = units.iter_mut().find(|u| u.word == *word) {
+                    for t in &expansions {
+                        insert_token(&mut unit.tokens, t.clone(), weight);
+                    }
+                } else {
+                    for t in expansions {
+                        weight_only.push((t, weight));
+                    }
+                }
+            }
+            WordKind::Short => {
+                let mut tokens: Vec<(String, f64)> = Vec::new();
+                for t in expansions {
+                    insert_token(&mut tokens, t, weight);
+                }
+                let surface = HashSet::from([word.clone()]);
+                units.push(QueryUnit {
+                    word: word.clone(),
+                    surface,
+                    tokens,
+                });
+            }
+            WordKind::Stop => {
+                for t in expansions {
+                    weight_only.push((t, weight));
+                }
+            }
+        }
+    }
+
+    // English keys match whole tokens, so "doc" no longer matches "docker" or
+    // "build" match "ui".
+    let body_tokens: HashSet<String> = tokenize(body).into_iter().collect();
+    for (ko, en) in SYNONYMS {
+        if !ko.is_ascii() || !body_tokens.contains(*ko) {
+            continue;
+        }
+        let weight = if STRONG_SYNONYMS.contains(ko) { 0.85 } else { 0.55 };
+        let expansions = tokenize(en);
+        let mut attached = false;
+        for unit in &mut units {
+            if unit.surface.contains(*ko) {
+                for t in &expansions {
+                    insert_token(&mut unit.tokens, t.clone(), weight);
+                }
+                attached = true;
+            }
+        }
+        if !attached {
+            for t in expansions {
+                weight_only.push((t, weight));
+            }
+        }
+    }
+
+    let mut weights: HashMap<String, f64> = HashMap::new();
     // The capability label is a soft prior: it steers, but a specific keyword
-    // in the task must be able to outrank it.
+    // in the task must be able to outrank it. It is not a coverage unit.
     if let Some(label) = label {
         let expansion = CAPABILITY_LABELS
             .iter()
@@ -320,20 +512,22 @@ pub fn build_query_weights(text: &str) -> HashMap<String, f64> {
             weights.entry(t).or_insert(0.6);
         }
     }
+    for (t, weight) in units
+        .iter()
+        .flat_map(|unit| unit.tokens.iter().map(|(t, w)| (t, w)))
+        .chain(weight_only.iter().map(|(t, w)| (t, w)))
+    {
+        weights
+            .entry(t.clone())
+            .and_modify(|w| {
+                if *weight > *w {
+                    *w = *weight;
+                }
+            })
+            .or_insert(*weight);
+    }
 
-    for t in tokenize(body) {
-        weights.insert(t, 1.0);
-    }
-    for (ko, en) in SYNONYMS {
-        if !body.contains(ko) {
-            continue;
-        }
-        let weight = if STRONG_SYNONYMS.contains(ko) { 0.85 } else { 0.55 };
-        for t in tokenize(en) {
-            weights.entry(t).or_insert(weight);
-        }
-    }
-    weights
+    QueryPlan { weights, units }
 }
 
 #[derive(Debug, Clone)]
@@ -517,8 +711,15 @@ fn translation_suffix(id: &str) -> bool {
     SUFFIXES.iter().any(|s| id.ends_with(s))
 }
 
+fn skill_contains(s: &Skill, t: &str) -> bool {
+    s.id_tokens.contains(t)
+        || s.name_tokens.contains(t)
+        || s.alias_tokens.contains(t)
+        || s.desc_tokens.contains(t)
+}
+
 pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
-    let weights = build_query_weights(query);
+    let QueryPlan { weights, units } = build_query(query);
     if weights.is_empty() {
         return Vec::new();
     }
@@ -526,22 +727,12 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
 
     let mut df: HashMap<String, usize> = HashMap::new();
     for t in &q {
-        let mut n = 0;
-        for s in rows {
-            if s.id_tokens.contains(t)
-                || s.name_tokens.contains(t)
-                || s.alias_tokens.contains(t)
-                || s.desc_tokens.contains(t)
-            {
-                n += 1;
-            }
-        }
-        df.insert(t.clone(), n);
+        df.insert(t.clone(), rows.iter().filter(|s| skill_contains(s, t)).count());
     }
     let total = rows.len() as f64;
     let idf = |t: &str| (1.0 + total / (*df.get(t).unwrap_or(&0)).max(1) as f64).ln();
-    let primary_total = weights.values().filter(|w| **w == 1.0).count().max(1) as f64;
-    let phrase = normalized_phrase(query);
+    let body = split_label(query).map(|(_, body)| body).unwrap_or(query);
+    let phrase = normalized_phrase(body);
 
     let mut hits = Vec::new();
     for s in rows {
@@ -549,7 +740,6 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
         let mut name_score = 0.0;
         let mut alias_score = 0.0;
         let mut desc_score = 0.0;
-        let mut primary_matched = 0usize;
         let mut matched: Vec<String> = Vec::new();
 
         for t in &q {
@@ -575,9 +765,6 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
                 if !matched.contains(t) {
                     matched.push(t.clone());
                 }
-                if weights[t] == 1.0 {
-                    primary_matched += 1;
-                }
             }
         }
 
@@ -592,7 +779,15 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
         if matched.len() >= 2 {
             score += 0.6 * (matched.len() - 1) as f64;
         }
-        let coverage = (primary_matched as f64 / primary_total).min(1.0);
+        let unit_hits = units
+            .iter()
+            .filter(|unit| unit.tokens.iter().any(|(t, _)| skill_contains(s, t)))
+            .count();
+        let coverage = if units.is_empty() {
+            1.0
+        } else {
+            (unit_hits as f64 / units.len() as f64).min(1.0)
+        };
         score *= 0.55 + 0.45 * coverage;
         const FORMATS: &[&str] = &["xlsx", "docx", "pptx", "xls", "doc", "ppt", "pdf"];
         if q.iter().any(|t| t.as_str() == s.id) && FORMATS.contains(&s.id.as_str()) {
@@ -665,7 +860,7 @@ mod tests {
 
     #[test]
     fn capability_label_is_a_soft_prior() {
-        let w = build_query_weights("marketing: ads not converting");
+        let w = build_query("marketing: ads not converting").weights;
         assert_eq!(w.get("ads"), Some(&1.0));
         assert!(w.get("marketing").copied().unwrap_or(0.0) < 1.0);
     }
@@ -698,7 +893,7 @@ mod tests {
 
     #[test]
     fn synonyms_weigh_less_than_direct_terms() {
-        let w = build_query_weights("결제 실패");
+        let w = build_query("결제 실패").weights;
         assert_eq!(w.get("결제"), Some(&1.0));
         assert!(w.get("payment").copied().unwrap_or(0.0) < 1.0);
     }
@@ -736,6 +931,119 @@ mod tests {
         if default_root().exists() {
             assert!(search("zxqv wplk", 5, &default_root()).1.is_empty());
         }
+    }
+
+    fn fixture(id: &str, desc: &str) -> Skill {
+        Skill {
+            id: id.to_string(),
+            name: id.to_string(),
+            description: desc.to_string(),
+            hidden: false,
+            id_tokens: tokenize(&id.replace(['-', '_'], " ")).into_iter().collect(),
+            name_tokens: tokenize(id).into_iter().collect(),
+            alias_tokens: HashSet::new(),
+            desc_tokens: tokenize(desc).into_iter().collect(),
+            desc_lower: desc.to_lowercase(),
+        }
+    }
+
+    fn score_of(query: &str, id: &str, desc: &str) -> f64 {
+        let rows = vec![fixture(id, desc)];
+        bm25_rank(query, &rows)
+            .into_iter()
+            .find(|h| h.id == id)
+            .map(|h| h.score)
+            .unwrap_or(0.0)
+    }
+
+    #[test]
+    fn label_does_not_pollute_phrase_bonus() {
+        let plain = score_of("code review", "code-review", "code review");
+        let labeled = score_of("review: code review", "code-review", "code review");
+        assert!(
+            (plain - labeled).abs() < 1e-9,
+            "plain={plain} labeled={labeled}"
+        );
+    }
+
+    #[test]
+    fn acronym_synonyms_match_case_insensitively() {
+        let rows = vec![fixture("pptx", "create presentation decks and slides")];
+        let hits = bm25_rank("PPT", &rows);
+        assert_eq!(hits.first().map(|h| h.id.as_str()), Some("pptx"));
+    }
+
+    #[test]
+    fn synonyms_do_not_match_inside_words() {
+        let rows = vec![fixture("docx", "create word documents")];
+        let hits = bm25_rank("use docker", &rows);
+        assert!(
+            hits.is_empty(),
+            "unexpected hits: {:?}",
+            hits.iter().map(|h| &h.id).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn coverage_counts_words_not_inflections() {
+        let plain = score_of("bug", "bug-skill", "bug tracking");
+        let plural = score_of("bugs", "bug-skill", "bug tracking");
+        assert!(
+            (plain - plural).abs() < 1e-9,
+            "plain={plain} plural={plural}"
+        );
+    }
+
+    #[test]
+    fn coverage_groups_hangul_word_and_bigrams() {
+        let short = score_of("코드", "korean-skill", "코드 품질");
+        let long = score_of("코드베이스", "korean-skill", "코드 품질");
+        assert!(
+            (short - long - 3.5).abs() < 1e-9,
+            "short={short} long={long}"
+        );
+    }
+
+    #[test]
+    fn synonym_matches_count_toward_coverage() {
+        let ko = score_of("코드베이스 구조", "arch", "codebase architecture");
+        let en = score_of("architecture codebase", "arch", "codebase architecture");
+        assert!(ko / en > 0.5, "ko={ko} en={en}");
+    }
+
+    #[test]
+    fn english_stems_handle_doubled_consonants_and_silent_e() {
+        assert!(tokenize("debugging").contains(&"debug".to_string()));
+        assert!(tokenize("running").contains(&"run".to_string()));
+        assert!(tokenize("planning").contains(&"plan".to_string()));
+        assert!(tokenize("parsing").contains(&"parse".to_string()));
+        assert!(!tokenize("using").contains(&"us".to_string()));
+        assert!(tokenize("vulnerabilities").contains(&"vulnerability".to_string()));
+        assert!(!tokenize("vulnerabilities").contains(&"vulnerabilitie".to_string()));
+    }
+
+    #[test]
+    fn korean_synonyms_use_the_longest_word_prefix() {
+        let login = build_query("로그인").weights;
+        assert!(login.contains_key("login"));
+        assert!(!login.contains_key("log"));
+
+        let blog = build_query("블로그").weights;
+        assert!(!blog.contains_key("log"));
+        assert!(!blog.contains_key("logging"));
+    }
+
+    #[test]
+    fn short_korean_content_words_still_match() {
+        assert!(build_query("글").weights.contains_key("writing"));
+        assert!(build_query("폼").weights.contains_key("form"));
+    }
+
+    #[test]
+    fn stopword_stems_add_weight_but_not_coverage() {
+        let q = build_query("만들어줘");
+        assert!(q.weights.contains_key("create"));
+        assert!(q.units.is_empty());
     }
 }
 
