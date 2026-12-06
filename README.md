@@ -2,6 +2,9 @@
 
 > 흩어진 스킬(별)을 이어, 지금 작업에 필요한 별을 찾습니다.
 
+[![crates.io](https://img.shields.io/crates/v/byeoljari.svg)](https://crates.io/crates/byeoljari)
+[![ci](https://github.com/choidaruhan/byeoljari/actions/workflows/ci.yml/badge.svg)](https://github.com/choidaruhan/byeoljari/actions/workflows/ci.yml)
+
 A local skill router for coding agents, written in Rust. It hides the full skill
 catalog from the prompt, searches it when a task arrives, and lets the model
 load only the skill that actually fits.
@@ -14,9 +17,12 @@ load only the skill that actually fits.
 ## Install
 
 ```bash
-cargo install --path .
+cargo install byeoljari
 byeol status
 ```
+
+From source: `cargo install --path .`, or download a platform archive from
+[releases](https://github.com/choidaruhan/byeoljari/releases).
 
 The skill library is read from `~/.agents/skills` (override with `BYEOLJARI_SKILLS`).
 
