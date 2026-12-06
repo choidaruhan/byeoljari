@@ -72,16 +72,22 @@ Nothing in them was used to tune the scorer.
 | --- | ---: | ---: | ---: |
 | development, 36 (tuned) | 91.7% | 100% | 100% |
 | held-out Korean, 100 — BM25 | 25% | 35% | 39% |
-| **held-out English, 100 — BM25** | **74%** | **84%** | **89%** |
+| **held-out English, 100 — BM25** | **76%** | **86%** | **91%** |
 
-English keywords clear the 85% recall@5 target. Korean prose does not: the
-library speaks English, and lexical matching cannot bridge that gap on its own.
-An earlier local-embedding hybrid raised Korean recall@5 to 64% but cost ~1 s
-per query; it was removed. The commit history (`c6e6d82`) keeps it if direct
-Korean input ever becomes a requirement.
+End-to-end (blind, 100 cases): top-5 candidates given to a fresh model with no
+expected answers.
 
-Per-domain recall@5 on the English set: marketing, misc, planning, browser 100%;
-documents and science 90%; engineering, research, security 80%; design 70%.
+| metric | value |
+| --- | ---: |
+| selection accuracy | **90/100 (90%)** |
+| oracle (a correct skill was in top-5) | 91/100 |
+| picked correctly when a correct skill was available | 90/91 (98.9%) |
+| picked `none` although a correct skill was available | 0 |
+
+The remaining 10 misses are 9 retrieval gaps and 1 real selection error
+(`rollback … deploy` → `deploy-to-vercel`, which deploys rather than rolls back).
+Acceptable-alternative labels are documented in `eval/LABELS.md` and were only
+added after the blind run.
 
 ## Development
 

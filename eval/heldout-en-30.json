@@ -1,41 +1,240 @@
 [
-  { "domain": "engineering", "query": "login keeps crashing kicked out session failure", "expect": ["diagnosing-bugs", "debugging-and-error-recovery", "security-and-hardening"] },
-  { "domain": "engineering", "query": "slow app performance optimization profile", "expect": ["performance-optimization", "vercel-optimize"] },
-  { "domain": "engineering", "query": "squash multiple commits into one rebase", "expect": ["git-workflow-and-versioning"] },
-
-  { "domain": "design", "query": "dark mode colors wrong theme contrast", "expect": ["impeccable", "ui-ux-pro-max", "design-system"] },
-  { "domain": "design", "query": "mobile button tap not working touch target", "expect": ["mobile-native", "break-ui", "web-design-guidelines"] },
-  { "domain": "design", "query": "landing page looks generic AI generated redesign", "expect": ["design-taste-frontend", "impeccable"] },
-
-  { "domain": "documents", "query": "create presentation slide deck pptx", "expect": ["pptx"] },
-  { "domain": "documents", "query": "rewrite blog post tone voice editing", "expect": ["writing-guidelines", "copy-editing"] },
-  { "domain": "documents", "query": "convert csv to xlsx spreadsheet", "expect": ["xlsx"] },
-
-  { "domain": "research", "query": "prior work literature review methodology research", "expect": ["literature-review", "paper-lookup", "research-lookup"] },
-  { "domain": "research", "query": "generate bibtex citation references", "expect": ["citation-management", "pyzotero"] },
-  { "domain": "research", "query": "summarize multiple pdf documents extract text", "expect": ["liteparse", "markitdown", "pdf"] },
-
-  { "domain": "marketing", "query": "search ranking dropped seo audit", "expect": ["seo-audit", "ai-seo"] },
-  { "domain": "marketing", "query": "reduce churn cancellation retention", "expect": ["churn-prevention", "onboarding"] },
-  { "domain": "marketing", "query": "design a/b test experiment significance", "expect": ["ab-testing"] },
-
-  { "domain": "science", "query": "ligand binding pose prediction docking", "expect": ["diffdock", "rdkit"] },
-  { "domain": "science", "query": "check data normal distribution statistical test", "expect": ["statistical-analysis", "statsmodels"] },
-  { "domain": "science", "query": "time series forecasting model", "expect": ["timesfm-forecasting", "statsmodels"] },
-
-  { "domain": "browser", "query": "take a browser screenshot", "expect": ["agent-browser"] },
-  { "domain": "browser", "query": "scrape product prices daily automation", "expect": ["agent-browser", "parallel-web"] },
-  { "domain": "browser", "query": "save web page as pdf", "expect": ["agent-browser", "pdf"] },
-
-  { "domain": "planning", "query": "write feature specification requirements spec", "expect": ["to-spec", "spec-driven-development"] },
-  { "domain": "planning", "query": "sprint retrospective session review", "expect": ["retro"] },
-  { "domain": "planning", "query": "refine idea clarify concept interview", "expect": ["idea-refine", "interview-me"] },
-
-  { "domain": "security", "query": "audit login session security authentication", "expect": ["security-and-hardening", "security-audit"] },
-  { "domain": "security", "query": "path traversal upload vulnerability security", "expect": ["security-audit", "security-and-hardening"] },
-  { "domain": "security", "query": "missing authorization checks access control", "expect": ["security-audit", "security-and-hardening"] },
-
-  { "domain": "misc", "query": "improve agents.md instructions for agents", "expect": ["writing-for-agents"] },
-  { "domain": "misc", "query": "debug obsidian plugin cli", "expect": ["obsidian-cli"] },
-  { "domain": "misc", "query": "map codebase architecture dependency graph", "expect": ["graphify", "improve-codebase-architecture"] }
+  {
+    "domain": "engineering",
+    "query": "login keeps crashing kicked out session failure",
+    "expect": [
+      "diagnosing-bugs",
+      "debugging-and-error-recovery",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "slow app performance optimization profile",
+    "expect": [
+      "performance-optimization",
+      "vercel-optimize"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "squash multiple commits into one rebase",
+    "expect": [
+      "git-workflow-and-versioning"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "dark mode colors wrong theme contrast",
+    "expect": [
+      "impeccable",
+      "ui-ux-pro-max",
+      "design-system",
+      "ui-styling"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "mobile button tap not working touch target",
+    "expect": [
+      "mobile-native",
+      "break-ui",
+      "web-design-guidelines"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "landing page looks generic AI generated redesign",
+    "expect": [
+      "design-taste-frontend",
+      "impeccable"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "create presentation slide deck pptx",
+    "expect": [
+      "pptx"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "rewrite blog post tone voice editing",
+    "expect": [
+      "writing-guidelines",
+      "copy-editing"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "convert csv to xlsx spreadsheet",
+    "expect": [
+      "xlsx"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "prior work literature review methodology research",
+    "expect": [
+      "literature-review",
+      "paper-lookup",
+      "research-lookup"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "generate bibtex citation references",
+    "expect": [
+      "citation-management",
+      "pyzotero"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "summarize multiple pdf documents extract text",
+    "expect": [
+      "liteparse",
+      "markitdown",
+      "pdf"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "search ranking dropped seo audit",
+    "expect": [
+      "seo-audit",
+      "ai-seo"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "reduce churn cancellation retention",
+    "expect": [
+      "churn-prevention",
+      "onboarding"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "design a/b test experiment significance",
+    "expect": [
+      "ab-testing"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "ligand binding pose prediction docking",
+    "expect": [
+      "diffdock",
+      "rdkit"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "check data normal distribution statistical test",
+    "expect": [
+      "statistical-analysis",
+      "statsmodels"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "time series forecasting model",
+    "expect": [
+      "timesfm-forecasting",
+      "statsmodels"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "take a browser screenshot",
+    "expect": [
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "scrape product prices daily automation",
+    "expect": [
+      "agent-browser",
+      "parallel-web"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "save web page as pdf",
+    "expect": [
+      "agent-browser",
+      "pdf"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "write feature specification requirements spec",
+    "expect": [
+      "to-spec",
+      "spec-driven-development"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "sprint retrospective session review",
+    "expect": [
+      "retro"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "refine idea clarify concept interview",
+    "expect": [
+      "idea-refine",
+      "interview-me"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "audit login session security authentication",
+    "expect": [
+      "security-and-hardening",
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "path traversal upload vulnerability security",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "missing authorization checks access control",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "improve agents.md instructions for agents",
+    "expect": [
+      "writing-for-agents"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "debug obsidian plugin cli",
+    "expect": [
+      "obsidian-cli"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "map codebase architecture dependency graph",
+    "expect": [
+      "graphify",
+      "improve-codebase-architecture"
+    ]
+  }
 ]

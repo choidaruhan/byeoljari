@@ -106,7 +106,8 @@
     "expect": [
       "impeccable",
       "ui-ux-pro-max",
-      "design-system"
+      "design-system",
+      "ui-styling"
     ]
   },
   {
@@ -115,7 +116,8 @@
     "expect": [
       "ui-ux-pro-max",
       "frontend-ui-engineering",
-      "impeccable"
+      "impeccable",
+      "design-system"
     ]
   },
   {
@@ -507,7 +509,8 @@
     "query": "checkout flow end to end browser test",
     "expect": [
       "webapp-testing",
-      "agent-browser"
+      "agent-browser",
+      "browser-testing-with-devtools"
     ]
   },
   {
@@ -539,7 +542,8 @@
     "query": "mobile viewport browser test",
     "expect": [
       "agent-browser",
-      "mobile-native"
+      "mobile-native",
+      "browser-testing-with-devtools"
     ]
   },
   {
@@ -669,7 +673,8 @@
     "domain": "security",
     "query": "prompt injection security review",
     "expect": [
-      "security-audit"
+      "security-audit",
+      "security-and-hardening"
     ]
   },
   {

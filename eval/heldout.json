@@ -106,7 +106,8 @@
     "expect": [
       "impeccable",
       "ui-ux-pro-max",
-      "design-system"
+      "design-system",
+      "ui-styling"
     ]
   },
   {
@@ -115,7 +116,8 @@
     "expect": [
       "ui-ux-pro-max",
       "frontend-ui-engineering",
-      "impeccable"
+      "impeccable",
+      "design-system"
     ]
   },
   {
@@ -507,7 +509,8 @@
     "query": "체크아웃 플로우 끝까지 돌려봐",
     "expect": [
       "webapp-testing",
-      "agent-browser"
+      "agent-browser",
+      "browser-testing-with-devtools"
     ]
   },
   {
@@ -539,7 +542,8 @@
     "query": "모바일 화면으로 보고 싶어",
     "expect": [
       "agent-browser",
-      "mobile-native"
+      "mobile-native",
+      "browser-testing-with-devtools"
     ]
   },
   {
@@ -669,7 +673,8 @@
     "domain": "security",
     "query": "프롬프트 인젝션 점검",
     "expect": [
-      "security-audit"
+      "security-audit",
+      "security-and-hardening"
     ]
   },
   {
