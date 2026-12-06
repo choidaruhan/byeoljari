@@ -75,21 +75,23 @@ Nothing in them was used to tune the scorer.
 | held-out English, 100 — before aliases | 76% | 86% | 91% |
 | dev English, 50 — with aliases | 94% | 100% | 100% |
 | val English, 50 — with aliases | 92% | 100% | 100% |
+| **fresh blind English, 50** | **48%** | **74%** | **74%** |
 
-End-to-end (blind, dev 50): top-5 candidates given to a fresh model with no
+End-to-end (blind, fresh 50): top-5 candidates given to a fresh model with no
 expected answers.
 
 | metric | value |
 | --- | ---: |
-| selection accuracy | **49/50 (98%)** |
-| oracle (a correct skill was in top-5) | 50/50 |
+| selection accuracy | **35/50 (70%)** |
+| oracle (a correct skill was in top-5) | 37/50 |
+| picked correctly when a correct skill was available | 35/37 (94.6%) |
 
-> Caveat: the alias table was written after inspecting failures from the full
-> 100 held-out set, so the validation half is a same-distribution check, not a
-> clean holdout. A freshly written set is needed for a final unbiased number.
-
-Acceptable-alternative labels are documented in `eval/LABELS.md` and were only
-added after the blind run.
+The dev/val numbers were optimistic: the alias table was written after
+inspecting the first 100 held-out failures, so those halves share the tuning
+distribution. The fresh set was written with new phrasings and measured once;
+**74% recall@5 is the honest generalisation number**. The 13 retrieval misses are
+mostly intent vocabulary (`flaky`, `500 only in production`, `focus ring`,
+`rate limits`, `jwt`, `threat model`) that appears in no skill description.
 
 ## Aliases
 
@@ -114,6 +116,7 @@ cargo run -- eval --set heldout              # Korean held-out
 cargo run -- eval --set heldout-en           # English held-out
 cargo run -- eval --set dev-en               # tuning half
 cargo run -- eval --set val-en               # sealed half
+cargo run -- eval --set fresh-en             # fresh blind set (new phrasings)
 cargo run -- eval --set heldout-ko-30        # same 30 cases, both languages
 ```
 

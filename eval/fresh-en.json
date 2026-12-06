@@ -1,0 +1,61 @@
+[
+  { "domain": "engineering", "query": "api returns 500 only in production", "expect": ["diagnosing-bugs", "debugging-and-error-recovery", "observability-and-instrumentation"] },
+  { "domain": "engineering", "query": "flaky test fails one in ten runs", "expect": ["diagnosing-bugs", "debugging-and-error-recovery"] },
+  { "domain": "engineering", "query": "hot reload stopped after dependency upgrade", "expect": ["debugging-and-error-recovery", "diagnosing-bugs"] },
+  { "domain": "engineering", "query": "large component file needs splitting", "expect": ["code-simplification", "codebase-design"] },
+  { "domain": "engineering", "query": "release branch has unrelated commits", "expect": ["git-workflow-and-versioning"] },
+
+  { "domain": "design", "query": "spacing feels cramped on mobile", "expect": ["ui-ux-pro-max", "mobile-native", "frontend-ui-engineering"] },
+  { "domain": "design", "query": "focus ring is invisible", "expect": ["accessibility-engineering", "impeccable", "web-design-guidelines"] },
+  { "domain": "design", "query": "hover state jumps when card is tapped", "expect": ["mobile-native", "gestures", "break-ui"] },
+  { "domain": "design", "query": "modal entrance feels too slow", "expect": ["animate", "choreograph", "review-animations"] },
+  { "domain": "design", "query": "colors fail contrast on the pricing table", "expect": ["impeccable", "accessibility-engineering", "ui-ux-pro-max"] },
+
+  { "domain": "documents", "query": "turn a long markdown draft into slides", "expect": ["pptx", "slides"] },
+  { "domain": "documents", "query": "fill a pdf form programmatically", "expect": ["pdf"] },
+  { "domain": "documents", "query": "extract tables from an xlsx report", "expect": ["xlsx"] },
+  { "domain": "documents", "query": "rewrite release notes for users", "expect": ["writing-guidelines", "copy-editing", "doc-coauthoring"] },
+  { "domain": "documents", "query": "create a docx template with headers", "expect": ["docx"] },
+
+  { "domain": "research", "query": "find recent papers on retrieval evaluation", "expect": ["paper-lookup", "literature-review", "research-lookup"] },
+  { "domain": "research", "query": "summarize a youtube talk", "expect": ["last30days", "markitdown"] },
+  { "domain": "research", "query": "check citations before submission", "expect": ["citation-management", "paper-lookup"] },
+  { "domain": "research", "query": "export references from zotero to bibtex", "expect": ["pyzotero", "citation-management"] },
+  { "domain": "research", "query": "save an article for offline reading", "expect": ["defuddle", "markitdown"] },
+
+  { "domain": "marketing", "query": "landing page headline is weak", "expect": ["copywriting", "cro", "ad-creative"] },
+  { "domain": "marketing", "query": "google ads cpa doubled last week", "expect": ["ads", "analytics"] },
+  { "domain": "marketing", "query": "newsletter signup popup too aggressive", "expect": ["popups", "cro"] },
+  { "domain": "marketing", "query": "plan a product hunt launch", "expect": ["launch", "directory-submissions"] },
+  { "domain": "marketing", "query": "compare us against competitor pricing", "expect": ["competitor-profiling", "competitors", "pricing"] },
+
+  { "domain": "science", "query": "align protein sequences and build a tree", "expect": ["phylogenetics", "biopython"] },
+  { "domain": "science", "query": "run differential expression on counts", "expect": ["pydeseq2", "bulk-rnaseq"] },
+  { "domain": "science", "query": "dock a small molecule into a protein", "expect": ["diffdock", "rdkit"] },
+  { "domain": "science", "query": "compute confidence intervals for a survey", "expect": ["statistical-analysis", "statsmodels"] },
+  { "domain": "science", "query": "plot a multi-panel figure for a journal", "expect": ["scientific-visualization", "matplotlib"] },
+
+  { "domain": "browser", "query": "check the signup page on an iphone viewport", "expect": ["agent-browser", "mobile-native", "browser-testing-with-devtools"] },
+  { "domain": "browser", "query": "log in and download the invoice", "expect": ["agent-browser"] },
+  { "domain": "browser", "query": "click through the onboarding wizard", "expect": ["webapp-testing", "agent-browser"] },
+  { "domain": "browser", "query": "capture network requests on the dashboard", "expect": ["browser-testing-with-devtools", "agent-browser"] },
+  { "domain": "browser", "query": "reuse a saved session to test admin pages", "expect": ["agent-browser"] },
+
+  { "domain": "planning", "query": "write an implementation plan for a migration", "expect": ["planning-with-files", "planning-and-task-breakdown", "to-spec"] },
+  { "domain": "planning", "query": "split an epic into tickets", "expect": ["to-tickets", "triage"] },
+  { "domain": "planning", "query": "review our sprint process", "expect": ["retro"] },
+  { "domain": "planning", "query": "hand off an unfinished task to another agent", "expect": ["handoff"] },
+  { "domain": "planning", "query": "stress-test this product decision", "expect": ["grill-me", "grilling", "what-if-oracle"] },
+
+  { "domain": "security", "query": "audit file uploads for path traversal", "expect": ["security-audit", "security-and-hardening"] },
+  { "domain": "security", "query": "find missing rate limits on the api", "expect": ["security-audit", "security-and-hardening"] },
+  { "domain": "security", "query": "check for leaked api keys in the repo", "expect": ["security-audit", "security-and-hardening"] },
+  { "domain": "security", "query": "review jwt validation logic", "expect": ["security-and-hardening", "security-audit"] },
+  { "domain": "security", "query": "threat model a multi-tenant service", "expect": ["security-audit"] },
+
+  { "domain": "misc", "query": "write a new skill for our deploy process", "expect": ["skill-creator", "writing-for-agents"] },
+  { "domain": "misc", "query": "connect an external crm through mcp", "expect": ["mcp-builder"] },
+  { "domain": "misc", "query": "make a mind map in obsidian canvas", "expect": ["json-canvas", "obsidian-markdown"] },
+  { "domain": "misc", "query": "generate a gif for a slack announcement", "expect": ["slack-gif-creator"] },
+  { "domain": "misc", "query": "document the codebase architecture", "expect": ["graphify", "codebase-design", "improve-codebase-architecture"] }
+]
