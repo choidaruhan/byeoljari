@@ -8,9 +8,9 @@ use crate::search::{bm25_rank, load_skills, Hit, Skill};
 
 fn embed_mode() -> u8 {
     match std::env::var("BYEOLJARI_EMBED").as_deref() {
-        Ok("0") | Ok("off") => 0,
         Ok("always") => 2,
-        _ => 1,
+        Ok("auto") | Ok("1") => 1,
+        _ => 0,
     }
 }
 

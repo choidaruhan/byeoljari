@@ -262,6 +262,9 @@ fn run_eval(args: &[String]) -> ExitCode {
     let text = match set {
         "cases" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/cases.json")),
         "heldout" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout.json")),
+        "heldout-en" => {
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-en.json"))
+        }
         "heldout-ko-30" => {
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-ko-30.json"))
         }

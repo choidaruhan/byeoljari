@@ -67,9 +67,9 @@ Only the advertised list changes; files, scripts, and IDs stay intact.
 
 | Mode | Env | Behavior |
 | --- | --- | --- |
-| auto (default) | — | BM25 fast path (~10 ms); embeddings only when the top BM25 score is weak |
+| off (default) | — | BM25 only (~10 ms) |
+| auto | `BYEOLJARI_EMBED=auto` | BM25 fast path, embeddings only when the top BM25 score is weak |
 | always | `BYEOLJARI_EMBED=always` | always fuse BM25 + embeddings |
-| off | `BYEOLJARI_EMBED=0` | BM25 only (~10 ms) |
 
 Embedding models (local, ONNX): `multilingual-e5-small` (default, ~120 MB) or
 `BYEOLJARI_EMBED_MODEL=mpnet` (multilingual mpnet, better quality, ~1 s cold start).
@@ -98,12 +98,18 @@ BM25 alone wins. Same 30 cases (3 per domain, never tuned on):
 
 | query language | precision@1 | recall@3 | recall@5 |
 | --- | ---: | ---: | ---: |
-| Korean prose, BM25 | 40.0% | 56.7% | 56.7% |
-| **English keywords, BM25** | **83.3%** | **86.7%** | **93.3%** |
+| Korean prose, BM25 (100) | 25.0% | 35.0% | 39.0% |
+| Korean prose, hybrid mpnet (100) | 34.0% | 56.0% | 64.0% |
+| **English keywords, BM25 (100)** | **74.0%** | **84.0%** | **89.0%** |
+| English keywords, auto hybrid (100) | 75.0% | 86.0% | 90.0% |
 
-That path also stays on the ~10 ms fast route, so `auto` mode does not load
-the embedding model for these queries. This is the recommended usage:
-translate in the agent loop, search in English.
+English keywords clear the 85% target on 100 held-out cases. Hybrid adds only
+one point of recall@5 at the cost of a ~1 s model start on the queries it
+touches, so BM25 is the default; embeddings remain opt-in for raw Korean input.
+This is the recommended usage: translate in the agent loop, search in English.
+
+Remaining ideas: drop the embedding dependency entirely (simpler build, no
+1 GB model) or keep it as the Korean fallback.
 
 Remaining ideas: expand the English held-out set from 30 to 100, then decide
 whether to keep embeddings (useful for raw Korean input) or drop the 1 GB
