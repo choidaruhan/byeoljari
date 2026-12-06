@@ -1,0 +1,31 @@
+[
+  { "domain": "engineering", "query": "debugging: endpoint hangs under concurrent load", "expect": ["debugging-and-error-recovery", "diagnosing-bugs", "performance-optimization"] },
+  { "domain": "engineering", "query": "refactor: extract a 400 line class into modules", "expect": ["code-simplification", "codebase-design"] },
+
+  { "domain": "design", "query": "animation: toast disappears before users can read it", "expect": ["animate", "review-animations", "ask-sonner"] },
+  { "domain": "design", "query": "accessibility: form labels are not announced by screen readers", "expect": ["accessibility-engineering", "web-design-guidelines"] },
+
+  { "domain": "documents", "query": "documents: merge three pdf invoices into one", "expect": ["pdf"] },
+  { "domain": "documents", "query": "documents: turn a spreadsheet into a chart-heavy deck", "expect": ["xlsx", "pptx", "slides"] },
+
+  { "domain": "research", "query": "research: who cited this paper recently", "expect": ["paper-lookup", "citation-management"] },
+  { "domain": "research", "query": "research: collect reddit and hacker news opinions this month", "expect": ["last30days"] },
+
+  { "domain": "marketing", "query": "marketing: our ads are not converting on linkedin", "expect": ["ads", "ad-creative", "cro"] },
+  { "domain": "marketing", "query": "marketing: write a cold email for a devtool founder", "expect": ["cold-email", "copywriting"] },
+
+  { "domain": "science", "query": "science: normalize and cluster spatial transcriptomics", "expect": ["scanpy", "anndata", "scvi-tools"] },
+  { "domain": "science", "query": "science: fit a mixed effects model", "expect": ["statsmodels", "statistical-analysis"] },
+
+  { "domain": "browser", "query": "browser: test the password reset email link", "expect": ["agent-browser", "webapp-testing"] },
+  { "domain": "browser", "query": "browser: record a browser flow for a bug report", "expect": ["agent-browser", "browser-testing-with-devtools"] },
+
+  { "domain": "planning", "query": "planning: break a migration into small safe steps", "expect": ["planning-and-task-breakdown", "planning-with-files", "deprecation-and-migration"] },
+  { "domain": "planning", "query": "planning: write a design doc before coding", "expect": ["to-spec", "spec-driven-development"] },
+
+  { "domain": "security", "query": "security: check csrf protection on forms", "expect": ["security-and-hardening", "security-audit"] },
+  { "domain": "security", "query": "security: review s3 bucket permissions", "expect": ["security-audit", "security-and-hardening"] },
+
+  { "domain": "misc", "query": "skill: add a new skill to our team library", "expect": ["skill-creator", "writing-for-agents"] },
+  { "domain": "misc", "query": "architecture: map service dependencies for onboarding", "expect": ["graphify", "codebase-design"] }
+]

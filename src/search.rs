@@ -268,13 +268,64 @@ pub fn tokenize(text: &str) -> Vec<String> {
     out.into_iter().collect()
 }
 
+const CAPABILITY_LABELS: &[(&str, &str)] = &[
+    ("debugging", "debugging bug error crash"),
+    ("security", "security audit vulnerability"),
+    ("accessibility", "accessibility a11y"),
+    ("design", "design ui"),
+    ("animation", "animation motion"),
+    ("documents", "docs documentation document"),
+    ("research", "research literature"),
+    ("marketing", "marketing growth"),
+    ("science", "science scientific"),
+    ("browser", "browser automation"),
+    ("planning", "planning plan"),
+    ("refactor", "refactor simplify"),
+    ("review", "review"),
+    ("performance", "performance optimization"),
+    ("data", "data analysis"),
+    ("architecture", "architecture codebase"),
+    ("skill", "skill skills"),
+];
+
+fn split_label(text: &str) -> Option<(&str, &str)> {
+    let (head, rest) = text.split_once(':')?;
+    let head = head.trim().to_lowercase();
+    let rest = rest.trim();
+    if rest.is_empty() {
+        return None;
+    }
+    CAPABILITY_LABELS
+        .iter()
+        .find(|(label, _)| *label == head)
+        .map(|(label, _)| (*label, rest))
+}
+
 pub fn build_query_weights(text: &str) -> HashMap<String, f64> {
     let mut weights: HashMap<String, f64> = HashMap::new();
-    for t in tokenize(text) {
+    let (label, body) = match split_label(text) {
+        Some((label, body)) => (Some(label), body),
+        None => (None, text),
+    };
+
+    // The capability label is a soft prior: it steers, but a specific keyword
+    // in the task must be able to outrank it.
+    if let Some(label) = label {
+        let expansion = CAPABILITY_LABELS
+            .iter()
+            .find(|(l, _)| *l == label)
+            .map(|(_, e)| *e)
+            .unwrap_or(label);
+        for t in tokenize(expansion) {
+            weights.entry(t).or_insert(0.6);
+        }
+    }
+
+    for t in tokenize(body) {
         weights.insert(t, 1.0);
     }
     for (ko, en) in SYNONYMS {
-        if !text.contains(ko) {
+        if !body.contains(ko) {
             continue;
         }
         let weight = if STRONG_SYNONYMS.contains(ko) { 0.85 } else { 0.55 };
@@ -610,6 +661,13 @@ mod tests {
         let t = tokenize("vulnerabilities reviews");
         assert!(t.contains(&"vulnerability".to_string()));
         assert!(t.contains(&"review".to_string()));
+    }
+
+    #[test]
+    fn capability_label_is_a_soft_prior() {
+        let w = build_query_weights("marketing: ads not converting");
+        assert_eq!(w.get("ads"), Some(&1.0));
+        assert!(w.get("marketing").copied().unwrap_or(0.0) < 1.0);
     }
 
     #[test]

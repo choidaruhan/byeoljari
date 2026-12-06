@@ -75,23 +75,42 @@ Nothing in them was used to tune the scorer.
 | held-out English, 100 — before aliases | 76% | 86% | 91% |
 | dev English, 50 — with aliases | 94% | 100% | 100% |
 | val English, 50 — with aliases | 92% | 100% | 100% |
-| **fresh blind English, 50** | **48%** | **74%** | **74%** |
+| fresh blind English, 50 | 48% | 74% | 74% |
+| fresh2 English, 20 — plain | 45% | 70% | 70% |
+| **fresh2 English, 20 — capability label** | **65%** | **75%** | **90%** |
 
-End-to-end (blind, fresh 50): top-5 candidates given to a fresh model with no
-expected answers.
+End-to-end (blind, fresh2 20, capability labels):
 
 | metric | value |
 | --- | ---: |
-| selection accuracy | **35/50 (70%)** |
-| oracle (a correct skill was in top-5) | 37/50 |
-| picked correctly when a correct skill was available | 35/37 (94.6%) |
+| selection accuracy | **17/20 (85%)** |
+| oracle (a correct skill was in top-5) | 18/20 |
+| picked correctly when a correct skill was available | 17/18 (94.4%) |
 
 The dev/val numbers were optimistic: the alias table was written after
 inspecting the first 100 held-out failures, so those halves share the tuning
-distribution. The fresh set was written with new phrasings and measured once;
-**74% recall@5 is the honest generalisation number**. The 13 retrieval misses are
-mostly intent vocabulary (`flaky`, `500 only in production`, `focus ring`,
-`rate limits`, `jwt`, `threat model`) that appears in no skill description.
+distribution. The fresh sets use new phrasings. fresh2 was used to tune the label
+weighting, so it is a dev set too; a fresh3 set is needed for a final unbiased
+number.
+
+## Capability labels
+
+Skill descriptions are English and miss colloquial intent (`flaky`, `focus
+ring`, `jwt`). The agent prepends a capability label:
+
+```
+byeol find "security: review jwt validation logic"
+byeol find "accessibility: focus ring is invisible"
+byeol find "debugging: flaky test fails one in ten runs"
+```
+
+Labels: `debugging`, `security`, `accessibility`, `design`, `animation`,
+`documents`, `research`, `marketing`, `science`, `browser`, `planning`,
+`refactor`, `review`, `performance`, `data`, `architecture`, `skill`.
+
+The label is a **soft prior** (weight 0.6): a specific keyword in the task can
+still outrank it. On the same 20 cases: plain queries 70% recall@5, labelled
+queries 90%, and end-to-end 85%.
 
 ## Aliases
 
@@ -117,6 +136,8 @@ cargo run -- eval --set heldout-en           # English held-out
 cargo run -- eval --set dev-en               # tuning half
 cargo run -- eval --set val-en               # sealed half
 cargo run -- eval --set fresh-en             # fresh blind set (new phrasings)
+cargo run -- eval --set fresh2-en            # capability labels
+cargo run -- eval --set fresh2-plain         # same cases without labels
 cargo run -- eval --set heldout-ko-30        # same 30 cases, both languages
 ```
 
