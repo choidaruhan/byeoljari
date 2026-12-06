@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 description = "Find the right agent skill for the task, and load only that one."
 license = "MIT"
+repository = "https://github.com/choidaruhan/byeoljari"
+homepage = "https://github.com/choidaruhan/byeoljari"
 
 [[bin]]
 name = "byeol"

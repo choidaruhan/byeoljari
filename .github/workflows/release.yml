@@ -1,0 +1,42 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: aarch64-apple-darwin
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: cargo build --release --locked
+
+      - name: package
+        shell: bash
+        run: |
+          set -e
+          mkdir -p dist
+          bin=byeol
+          [ "${{ matrix.os }}" = "windows-latest" ] && bin=byeol.exe
+          cp "target/release/$bin" dist/
+          cp README.md LICENSE dist/
+          tar -czf "byeoljari-${{ matrix.target }}.tar.gz" -C dist .
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: byeoljari-${{ matrix.target }}.tar.gz
