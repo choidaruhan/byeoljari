@@ -1,0 +1,239 @@
+[
+  {
+    "domain": "engineering",
+    "query": "로그인하면 계속 튕겨요",
+    "expect": [
+      "diagnosing-bugs",
+      "debugging-and-error-recovery",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "느려터졌어요 최적화 좀",
+    "expect": [
+      "performance-optimization",
+      "vercel-optimize"
+    ]
+  },
+  {
+    "domain": "engineering",
+    "query": "커밋 여러 개를 하나로 합치고 싶어요",
+    "expect": [
+      "git-workflow-and-versioning"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "다크모드 색이 이상해요",
+    "expect": [
+      "impeccable",
+      "ui-ux-pro-max",
+      "design-system"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "모바일에서 버튼이 잘 안 눌려요",
+    "expect": [
+      "mobile-native",
+      "break-ui",
+      "web-design-guidelines"
+    ]
+  },
+  {
+    "domain": "design",
+    "query": "랜딩페이지가 너무 AI가 만든 것 같아요",
+    "expect": [
+      "design-taste-frontend",
+      "impeccable"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "발표자료 슬라이드 만들어줘",
+    "expect": [
+      "pptx"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "블로그 글 톤을 바꿔줘",
+    "expect": [
+      "writing-guidelines",
+      "copy-editing"
+    ]
+  },
+  {
+    "domain": "documents",
+    "query": "CSV를 엑셀로 바꿔줘",
+    "expect": [
+      "xlsx"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "이 방법론 관련 선행연구 조사해줘",
+    "expect": [
+      "literature-review",
+      "paper-lookup",
+      "research-lookup"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "참고문헌 BibTeX 만들어줘",
+    "expect": [
+      "citation-management",
+      "pyzotero"
+    ]
+  },
+  {
+    "domain": "research",
+    "query": "PDF 여러 개 내용 요약해줘",
+    "expect": [
+      "liteparse",
+      "markitdown",
+      "pdf"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "검색 순위가 떨어졌어요",
+    "expect": [
+      "seo-audit",
+      "ai-seo"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "이탈률을 줄이고 싶어요",
+    "expect": [
+      "churn-prevention",
+      "onboarding"
+    ]
+  },
+  {
+    "domain": "marketing",
+    "query": "A/B 테스트 설계해줘",
+    "expect": [
+      "ab-testing"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "리간드 결합 자세 예측해줘",
+    "expect": [
+      "diffdock",
+      "rdkit"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "이 데이터 정규분포인지 봐줘",
+    "expect": [
+      "statistical-analysis",
+      "statsmodels"
+    ]
+  },
+  {
+    "domain": "science",
+    "query": "시계열 예측해줘",
+    "expect": [
+      "timesfm-forecasting",
+      "statsmodels"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "스크린샷 찍어줘",
+    "expect": [
+      "agent-browser"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "상품 가격을 매일 수집하고 싶어",
+    "expect": [
+      "agent-browser",
+      "parallel-web"
+    ]
+  },
+  {
+    "domain": "browser",
+    "query": "페이지를 PDF로 저장해줘",
+    "expect": [
+      "agent-browser",
+      "pdf"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "이 기능 명세서 써줘",
+    "expect": [
+      "to-spec",
+      "spec-driven-development"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "이번 스프린트 회고",
+    "expect": [
+      "retro"
+    ]
+  },
+  {
+    "domain": "planning",
+    "query": "아이디어를 구체화하고 싶어",
+    "expect": [
+      "idea-refine",
+      "interview-me"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "로그인 세션 안전한지 봐줘",
+    "expect": [
+      "security-and-hardening",
+      "security-audit"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "업로드 경로 조작 취약점",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "security",
+    "query": "권한 체크 빠진 곳 찾아줘",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "AGENTS.md 다듬어줘",
+    "expect": [
+      "writing-for-agents"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "옵시디언 플러그인 디버깅",
+    "expect": [
+      "obsidian-cli"
+    ]
+  },
+  {
+    "domain": "misc",
+    "query": "코드베이스 구조 지도 그려줘",
+    "expect": [
+      "graphify",
+      "improve-codebase-architecture"
+    ]
+  }
+]

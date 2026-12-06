@@ -88,16 +88,26 @@ Two evaluation sets:
 
 The 91.7% is an upper bound: it is measured on the cases used to tune the
 scorer. The held-out set is the honest number. Local embeddings improve
-held-out recall@5 from 39% to 54–64%, but colloquial Korean → English skill
-descriptions remains the hard part, and per-query model startup makes `always`
-too slow for interactive use.
+held-out recall@5 from 39% to 54–64%.
 
-Next experiments, in order:
+### The English-query contract (best result)
 
-1. Have the agent translate/summarize the task into English keywords before
-   calling `byeol find` (free in the agent loop; BM25 then works on its strong side).
-2. A warm daemon so the embedding model stays loaded (query latency ~50 ms).
-3. A stronger multilingual model / query expansion for the remaining gap.
+Skill descriptions are English. When the agent translates the task into
+English keywords before searching (`code keeps crashing debugging failure`),
+BM25 alone wins. Same 30 cases (3 per domain, never tuned on):
+
+| query language | precision@1 | recall@3 | recall@5 |
+| --- | ---: | ---: | ---: |
+| Korean prose, BM25 | 40.0% | 56.7% | 56.7% |
+| **English keywords, BM25** | **83.3%** | **86.7%** | **93.3%** |
+
+That path also stays on the ~10 ms fast route, so `auto` mode does not load
+the embedding model for these queries. This is the recommended usage:
+translate in the agent loop, search in English.
+
+Remaining ideas: expand the English held-out set from 30 to 100, then decide
+whether to keep embeddings (useful for raw Korean input) or drop the 1 GB
+model dependency.
 
 ## Development
 

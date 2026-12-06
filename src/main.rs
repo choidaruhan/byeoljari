@@ -250,12 +250,30 @@ fn run_debug(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn run_eval(args: &[String]) -> ExitCode {    // Embedded at build time so the installed binary does not depend on the repo.
-    let heldout = args.iter().any(|a| a == "--heldout");
-    let text = if heldout {
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout.json"))
-    } else {
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/cases.json"))
+fn run_eval(args: &[String]) -> ExitCode {
+    // Embedded at build time so the installed binary does not depend on the repo.
+    let set = value_of(args, "--set").unwrap_or_else(|| {
+        if args.iter().any(|a| a == "--heldout") {
+            "heldout"
+        } else {
+            "cases"
+        }
+    });
+    let text = match set {
+        "cases" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/cases.json")),
+        "heldout" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout.json")),
+        "heldout-ko-30" => {
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-ko-30.json"))
+        }
+        "heldout-en-30" => {
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-en-30.json"))
+        }
+        other => {
+            eprintln!(
+                "byeol eval: unknown set \"{other}\" (cases, heldout, heldout-ko-30, heldout-en-30)"
+            );
+            return ExitCode::from(2);
+        }
     };
     let cases: Vec<eval::Case> = match serde_json::from_str(text) {
         Ok(c) => c,
