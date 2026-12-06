@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::PathBuf;
 
 use crate::search::{bm25_rank, load_skills};
 
@@ -44,13 +44,13 @@ pub struct EvalResult {
     pub rows: Vec<Row>,
 }
 
-pub fn run(cases: &[Case], limit: usize, root: &Path) -> EvalResult {
+pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf]) -> EvalResult {
     let mut p1 = 0;
     let mut r3 = 0;
     let mut r5 = 0;
     let mut by_domain: BTreeMap<String, DomainStat> = BTreeMap::new();
     let mut rows = Vec::new();
-    let skills = load_skills(root);
+    let skills = load_skills(roots);
 
     for c in cases {
         let mut hits = bm25_rank(&c.query, &skills);
@@ -98,9 +98,9 @@ pub fn run(cases: &[Case], limit: usize, root: &Path) -> EvalResult {
 }
 
 /// Expected skill ids that are not installed; these can never match.
-pub fn unknown_expectations(cases: &[Case], root: &Path) -> Vec<String> {
+pub fn unknown_expectations(cases: &[Case], roots: &[PathBuf]) -> Vec<String> {
     let installed: std::collections::HashSet<String> =
-        load_skills(root).into_iter().map(|s| s.id).collect();
+        load_skills(roots).into_iter().map(|s| s.id).collect();
     let mut unknown: Vec<String> = cases
         .iter()
         .flat_map(|c| c.expected.iter())

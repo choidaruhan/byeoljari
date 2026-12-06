@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 
-use search::{default_root, search};
+use search::{default_roots, search};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -29,7 +29,7 @@ fn main() -> ExitCode {
         }
         "find" | "f" => run_find(rest),
         "hide" => run_hide(rest),
-        "show" | "off" => run_show(),
+        "show" | "off" => run_show(rest),
         "status" => run_status(rest),
         "eval" => run_eval(rest),
         "stats" => run_stats(rest),
@@ -41,21 +41,31 @@ fn main() -> ExitCode {
 }
 
 fn print_help() {
+    let roots = default_roots();
+    let library = if roots.is_empty() {
+        "(none)".to_string()
+    } else {
+        roots
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join("\n  ")
+    };
     println!(
         "byeoljari {} - find the right skill for the task
 
 usage:
-  byeol find \"<task>\" [--limit 5] [--json] [--all]
-  byeol hide [--core \"a,b,c\"]
-  byeol show
-  byeol status [--core \"a,b,c\"]
-  byeol eval [--verbose] [--json] [--set <name>]
+  byeol find \"<task>\" [--limit 5] [--json] [--all] [--root <path>]...
+  byeol hide [--core \"a,b,c\"] [--dry-run] [--root <path>]...
+  byeol show [--dry-run] [--root <path>]...
+  byeol status [--core \"a,b,c\"] [--root <path>]...
+  byeol eval [--verbose] [--json] [--set <name>] [--root <path>]...
   byeol stats [--json]
   byeol version
 
-library: {}",
-        env!("CARGO_PKG_VERSION"),
-        default_root().display()
+library:
+  {library}",
+        env!("CARGO_PKG_VERSION")
     );
 }
 
@@ -64,6 +74,29 @@ fn value_of<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
         .position(|a| a == name)
         .and_then(|i| args.get(i + 1))
         .map(String::as_str)
+}
+
+fn roots_from(args: &[String]) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--root" {
+            if let Some(v) = args.get(i + 1) {
+                roots.push(PathBuf::from(v));
+                i += 1;
+            }
+        }
+        i += 1;
+    }
+    if roots.is_empty() {
+        default_roots()
+    } else {
+        roots
+    }
+}
+
+fn has_flag(args: &[String], flag: &str) -> bool {
+    args.iter().any(|a| a == flag)
 }
 
 fn core_from(args: &[String]) -> Vec<String> {
@@ -84,6 +117,7 @@ fn run_find(args: &[String]) -> ExitCode {
         .unwrap_or(5);
     let show_all = args.iter().any(|a| a == "--all");
     let json_out = args.iter().any(|a| a == "--json");
+    let roots = roots_from(args);
 
     let mut query_parts = Vec::new();
     let mut skip = false;
@@ -92,7 +126,7 @@ fn run_find(args: &[String]) -> ExitCode {
             skip = false;
             continue;
         }
-        if a == "--limit" {
+        if a == "--limit" || a == "--root" {
             skip = i + 1 < args.len();
             continue;
         }
@@ -107,8 +141,7 @@ fn run_find(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
 
-    let root = default_root();
-    let (rows, hits) = search(&query, if show_all { usize::MAX } else { limit }, &root);
+    let (rows, hits) = search(&query, if show_all { usize::MAX } else { limit }, &roots);
     let hidden = rows.iter().filter(|s| s.hidden).count();
     log_query(&query, &hits);
 
@@ -128,7 +161,7 @@ fn run_find(args: &[String]) -> ExitCode {
             .collect();
         let payload = json!({
             "query": query,
-            "root": root.display().to_string(),
+            "roots": roots.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
             "totalSkills": rows.len(),
             "hidden": hidden,
             "results": results,
@@ -143,6 +176,14 @@ fn run_find(args: &[String]) -> ExitCode {
         rows.len(),
         hidden,
         rows.len().saturating_sub(hidden)
+    );
+    println!(
+        "roots: {}",
+        roots
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
     );
     println!();
     if hits.is_empty() {
@@ -168,37 +209,126 @@ fn run_find(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn report_apply(result: &visibility::ApplyResult) {
+    if !result.skipped_symlinks.is_empty() {
+        eprintln!(
+            "skipped {} symlinked skill file(s):",
+            result.skipped_symlinks.len()
+        );
+        for p in &result.skipped_symlinks {
+            eprintln!("  {}", p.display());
+        }
+    }
+    if !result.errors.is_empty() {
+        eprintln!("{} write error(s):", result.errors.len());
+        for e in &result.errors {
+            eprintln!("  {e}");
+        }
+    }
+}
+
 fn run_hide(args: &[String]) -> ExitCode {
     let core = core_from(args);
     let refs: Vec<&str> = core.iter().map(String::as_str).collect();
-    let result = visibility::apply(&default_root(), false, &refs);
+    let roots = roots_from(args);
+    if roots.is_empty() {
+        eprintln!("byeol hide: no skill roots found.");
+        return ExitCode::from(1);
+    }
+
+    if has_flag(args, "--dry-run") {
+        let changes = visibility::plan(&roots, false, &refs);
+        let pending: Vec<_> = changes.iter().filter(|c| c.changed()).collect();
+        println!(
+            "dry run: would hide {} of {} definition(s) across {} root(s).",
+            pending.len(),
+            changes.len(),
+            roots.len()
+        );
+        for c in pending.iter().take(20) {
+            println!("  {}  {}", c.id, c.file.display());
+        }
+        if pending.len() > 20 {
+            println!("  ... {} more", pending.len() - 20);
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    let result = visibility::apply(&roots, false, &refs);
     println!(
-        "hidden {} of {} skills.",
-        result.total - result.core.len(),
-        result.total
+        "hidden {} of {} definition(s) across {} root(s).",
+        result.changed,
+        result.total,
+        result.roots.len()
     );
     println!("visible core: {}", result.core.join(", "));
-    ExitCode::SUCCESS
+    report_apply(&result);
+    if result.errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }
 
-fn run_show() -> ExitCode {
-    let result = visibility::apply(&default_root(), true, &[]);
+fn run_show(args: &[String]) -> ExitCode {
+    let roots = roots_from(args);
+    if roots.is_empty() {
+        eprintln!("byeol show: no skill roots found.");
+        return ExitCode::from(1);
+    }
+
+    if has_flag(args, "--dry-run") {
+        let changes = visibility::plan(&roots, true, &[]);
+        let pending: Vec<_> = changes.iter().filter(|c| c.changed()).collect();
+        println!(
+            "dry run: would restore {} of {} definition(s) across {} root(s).",
+            pending.len(),
+            changes.len(),
+            roots.len()
+        );
+        for c in pending.iter().take(20) {
+            println!("  {}  {}", c.id, c.file.display());
+        }
+        if pending.len() > 20 {
+            println!("  ... {} more", pending.len() - 20);
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    let result = visibility::apply(&roots, true, &[]);
     println!(
-        "restored {} skill(s). The full catalog is advertised again.",
-        result.changed
+        "restored {} of {} definition(s). The full catalog is advertised again.",
+        result.changed, result.total
     );
-    ExitCode::SUCCESS
+    report_apply(&result);
+    if result.errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }
 
 fn run_status(args: &[String]) -> ExitCode {
     let core = core_from(args);
     let refs: Vec<&str> = core.iter().map(String::as_str).collect();
-    let s = visibility::status(&default_root(), &refs);
-    println!("skills: {}", s.total);
+    let roots = roots_from(args);
+    if roots.is_empty() {
+        eprintln!("byeol status: no skill roots found.");
+        return ExitCode::from(1);
+    }
+    let s = visibility::status(&roots, &refs);
+    println!("skills: {} effective ({} definitions)", s.total, s.definitions);
     println!("hidden by byeoljari: {}", s.hidden_by_router);
     println!("hidden by the skill itself: {}", s.native_hidden);
     println!("core (visible): {}", s.core.join(", "));
     println!("visible now: {}", s.visible);
+    println!("roots:");
+    for r in &s.roots {
+        println!("  {:<4} {}", r.skills, r.path.display());
+    }
+    if !s.duplicates.is_empty() {
+        println!("duplicate ids: {}", s.duplicates.join(", "));
+    }
     ExitCode::SUCCESS
 }
 
@@ -248,7 +378,8 @@ fn run_eval(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let unknown = eval::unknown_expectations(&cases, &default_root());
+    let roots = roots_from(args);
+    let unknown = eval::unknown_expectations(&cases, &roots);
     if !unknown.is_empty() {
         eprintln!(
             "warning: {} expected skill id(s) are not installed: {}",
@@ -259,7 +390,7 @@ fn run_eval(args: &[String]) -> ExitCode {
     let limit = value_of(args, "--limit")
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(5);
-    let result = eval::run(&cases, limit, &default_root());
+    let result = eval::run(&cases, limit, &roots);
 
     if args.iter().any(|a| a == "--json") {
         println!("{}", serde_json::to_string_pretty(&result).unwrap());
@@ -392,4 +523,23 @@ fn run_stats(args: &[String]) -> ExitCode {
         println!("  {q}  ->  {id}");
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_flags_are_repeatable() {
+        let args = vec![
+            "--root".to_string(),
+            "/a".to_string(),
+            "--root".to_string(),
+            "/b".to_string(),
+        ];
+        assert_eq!(
+            roots_from(&args),
+            vec![PathBuf::from("/a"), PathBuf::from("/b")]
+        );
+    }
 }

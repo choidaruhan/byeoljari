@@ -4,14 +4,52 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub fn default_root() -> PathBuf {
+pub fn default_roots() -> Vec<PathBuf> {
     if let Ok(v) = std::env::var("BYEOLJARI_SKILLS") {
-        if !v.is_empty() {
-            return PathBuf::from(v);
+        let roots: Vec<PathBuf> = std::env::split_paths(&v)
+            .filter(|p| !p.as_os_str().is_empty())
+            .collect();
+        if !roots.is_empty() {
+            return roots;
         }
     }
+
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    Path::new(&home).join(".agents").join("skills")
+    let home = Path::new(&home);
+    let mut roots = Vec::new();
+    let mut push = |path: PathBuf| {
+        if path.is_dir() && !roots.contains(&path) {
+            roots.push(path);
+        }
+    };
+
+    // OpenCode precedence, low to high: Claude compatibility, agents
+    // compatibility, then OpenCode's own global and project sources.
+    push(home.join(".claude").join("skills"));
+    for ancestor in project_ancestors() {
+        push(ancestor.join(".claude").join("skills"));
+    }
+    push(home.join(".agents").join("skills"));
+    for ancestor in project_ancestors() {
+        push(ancestor.join(".agents").join("skills"));
+    }
+    push(home.join(".config").join("opencode").join("skills"));
+    for ancestor in project_ancestors() {
+        push(ancestor.join(".opencode").join("skills"));
+    }
+    roots
+}
+
+fn project_ancestors() -> Vec<PathBuf> {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let mut dirs = Vec::new();
+    let mut current = Some(cwd.as_path());
+    while let Some(dir) = current {
+        dirs.push(dir.to_path_buf());
+        current = dir.parent();
+    }
+    dirs.reverse();
+    dirs
 }
 
 /// Korean/English bridge: map query words to likely English skill vocabulary.
@@ -531,6 +569,12 @@ fn build_query(text: &str) -> QueryPlan {
 }
 
 #[derive(Debug, Clone)]
+pub struct SkillFile {
+    pub id: String,
+    pub file: PathBuf,
+}
+
+#[derive(Debug, Clone)]
 pub struct Skill {
     pub id: String,
     pub name: String,
@@ -642,36 +686,95 @@ fn load_aliases() -> HashMap<String, Vec<String>> {
     map
 }
 
-pub fn load_skills(root: &Path) -> Vec<Skill> {
-    let mut rows = Vec::new();
-    let Ok(entries) = fs::read_dir(root) else {
-        return rows;
+/// One skill definition on disk. Duplicate ids across roots are possible.
+pub fn discover_skill_files(root: &Path) -> Vec<SkillFile> {
+    let mut out = Vec::new();
+    walk_skill_dir(root, 0, &mut out);
+    out.sort_by(|a, b| a.file.cmp(&b.file));
+    out
+}
+
+fn walk_skill_dir(dir: &Path, depth: usize, out: &mut Vec<SkillFile>) {
+    // OpenCode searches six directories below the source root.
+    if depth >= 6 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
     };
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || name == "node_modules" {
             continue;
         }
-        let id = entry.file_name().to_string_lossy().to_string();
-        let file = entry.path().join("SKILL.md");
-        let Ok(text) = fs::read_to_string(&file) else {
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        let fm = parse_frontmatter(&text).unwrap_or("");
-        let name = field(fm, "name").unwrap_or_else(|| id.clone());
-        let description = field(fm, "description").unwrap_or_default();
-        rows.push(Skill {
-            id_tokens: tokenize(&id.replace(['-', '_'], " ")).into_iter().collect(),
-            name_tokens: tokenize(&name).into_iter().collect(),
-            alias_tokens: HashSet::new(),
-            desc_tokens: tokenize(&description).into_iter().collect(),
-            desc_lower: description.to_lowercase(),
-            hidden: is_hidden(fm),
-            id,
-            name,
-            description,
-        });
+        // Do not follow symlinks: hiding a skill must never edit its target.
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_file() {
+            // OpenCode treats root-level markdown files as flat skills.
+            if depth == 0
+                && path.extension().and_then(|e| e.to_str()) == Some("md")
+                && name != "SKILL.md"
+            {
+                if let Some(id) = path.file_stem().and_then(|s| s.to_str()) {
+                    out.push(SkillFile {
+                        id: id.to_string(),
+                        file: path,
+                    });
+                }
+            }
+            continue;
+        }
+        if !meta.is_dir() {
+            continue;
+        }
+        let skill_md = path.join("SKILL.md");
+        if skill_md.is_file() {
+            out.push(SkillFile {
+                id: name,
+                file: skill_md,
+            });
+            continue;
+        }
+        walk_skill_dir(&path, depth + 1, out);
+    }
+}
+
+pub fn load_skills(roots: &[PathBuf]) -> Vec<Skill> {
+    let mut by_id: HashMap<String, Skill> = HashMap::new();
+    // Later roots win, matching OpenCode precedence.
+    for root in roots {
+        for sf in discover_skill_files(root) {
+            let Ok(text) = fs::read_to_string(&sf.file) else {
+                continue;
+            };
+            let fm = parse_frontmatter(&text).unwrap_or("");
+            let name = field(fm, "name").unwrap_or_else(|| sf.id.clone());
+            let description = field(fm, "description").unwrap_or_default();
+            let skill = Skill {
+                id_tokens: tokenize(&sf.id.replace(['-', '_'], " ")).into_iter().collect(),
+                name_tokens: tokenize(&name).into_iter().collect(),
+                alias_tokens: HashSet::new(),
+                desc_tokens: tokenize(&description).into_iter().collect(),
+                desc_lower: description.to_lowercase(),
+                hidden: is_hidden(fm),
+                id: sf.id,
+                name,
+                description,
+            };
+            by_id.insert(skill.id.clone(), skill);
+        }
     }
 
+    let mut rows: Vec<Skill> = by_id.into_values().collect();
+    rows.sort_by(|a, b| a.id.cmp(&b.id));
     let aliases = load_aliases();
     if !aliases.is_empty() {
         for s in &mut rows {
@@ -818,8 +921,8 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
-pub fn search(query: &str, limit: usize, root: &Path) -> (Vec<Skill>, Vec<Hit>) {
-    let rows = load_skills(root);
+pub fn search(query: &str, limit: usize, roots: &[PathBuf]) -> (Vec<Skill>, Vec<Hit>) {
+    let rows = load_skills(roots);
     let mut hits = bm25_rank(query, &rows);
     hits.truncate(limit);
     (rows, hits)
@@ -830,11 +933,11 @@ mod tests {
     use super::*;
 
     fn top(q: &str) -> Option<String> {
-        let root = default_root();
-        if !root.exists() {
+        let roots = default_roots();
+        if roots.is_empty() {
             return None;
         }
-        search(q, 1, &root).1.first().map(|h| h.id.clone())
+        search(q, 1, &roots).1.first().map(|h| h.id.clone())
     }
 
     #[test]
@@ -886,7 +989,7 @@ mod tests {
             "---\nname: x\ndescription: >-\n  line one\n  line two\n---\n",
         )
         .unwrap();
-        let rows = load_skills(&dir);
+        let rows = load_skills(&[dir.clone()]);
         assert_eq!(rows[0].description, "line one line two");
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -928,8 +1031,9 @@ mod tests {
 
     #[test]
     fn nonsense_has_no_match() {
-        if default_root().exists() {
-            assert!(search("zxqv wplk", 5, &default_root()).1.is_empty());
+        let roots = default_roots();
+        if !roots.is_empty() {
+            assert!(search("zxqv wplk", 5, &roots).1.is_empty());
         }
     }
 
@@ -1044,6 +1148,93 @@ mod tests {
         let q = build_query("만들어줘");
         assert!(q.weights.contains_key("create"));
         assert!(q.units.is_empty());
+    }
+
+    fn temp_root(tag: &str) -> PathBuf {
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "byeoljari-{tag}-{}-{n}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_skill(root: &Path, rel: &str, name: &str, desc: &str) {
+        let dir = root.join(rel);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("SKILL.md"),
+            format!("---\nname: {name}\ndescription: {desc}\n---\n"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn discovers_flat_nested_and_skips_special_dirs() {
+        let root = temp_root("discover");
+        std::fs::write(
+            root.join("flat.md"),
+            "---\nname: flat\ndescription: flat skill\n---\n",
+        )
+        .unwrap();
+        write_skill(&root, "group/nested", "nested", "nested skill");
+        write_skill(&root, "with-child", "with-child", "parent skill");
+        write_skill(&root, "with-child/inner", "inner", "inner skill");
+        write_skill(&root, ".hidden", "hidden", "hidden skill");
+        write_skill(&root, "node_modules/pkg", "pkg", "pkg skill");
+
+        let ids: Vec<String> = discover_skill_files(&root)
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        assert!(ids.contains(&"flat".to_string()));
+        assert!(ids.contains(&"nested".to_string()));
+        assert!(ids.contains(&"with-child".to_string()));
+        assert!(!ids.contains(&"inner".to_string()));
+        assert!(!ids.contains(&"hidden".to_string()));
+        assert!(!ids.contains(&"pkg".to_string()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn later_roots_override_duplicate_ids() {
+        let a = temp_root("root-a");
+        let b = temp_root("root-b");
+        write_skill(&a, "dup", "dup", "from a");
+        write_skill(&b, "dup", "dup", "from b");
+
+        let rows = load_skills(&[a.clone(), b.clone()]);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].description, "from b");
+
+        let rows = load_skills(&[b.clone(), a.clone()]);
+        assert_eq!(rows[0].description, "from a");
+
+        std::fs::remove_dir_all(a).unwrap();
+        std::fs::remove_dir_all(b).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skips_symlinked_skill_directories() {
+        use std::os::unix::fs::symlink;
+        let root = temp_root("symlink-root");
+        let target = temp_root("symlink-target");
+        write_skill(&target, "real", "real", "real skill");
+        symlink(target.join("real"), root.join("linked")).unwrap();
+
+        let ids: Vec<String> = discover_skill_files(&root)
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        assert!(!ids.contains(&"linked".to_string()));
+
+        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(target).unwrap();
     }
 }
 
