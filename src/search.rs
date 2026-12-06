@@ -1,0 +1,586 @@
+//! Core search for byeoljari: tokenize, weight, score, rank.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub fn default_root() -> PathBuf {
+    if let Ok(v) = std::env::var("BYEOLJARI_SKILLS") {
+        if !v.is_empty() {
+            return PathBuf::from(v);
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    Path::new(&home).join(".agents").join("skills")
+}
+
+/// Korean/English bridge: map query words to likely English skill vocabulary.
+/// The weight matters: intent words (버그, 디버깅) steer harder than domain words.
+const SYNONYMS: &[(&str, &str)] = &[
+    ("버그", "bug error fault defect debug"),
+    ("오류", "error bug fault debug"),
+    ("디버깅", "debug debugging diagnose"),
+    ("디자인", "design ui ux style visual"),
+    ("리디자인", "redesign design refresh"),
+    ("화면", "ui screen page frontend"),
+    ("레이아웃", "layout grid spacing"),
+    ("애니메이션", "animation motion transition animate"),
+    ("모션", "motion animation transition"),
+    ("리뷰", "review critique audit"),
+    ("검토", "review audit check"),
+    ("테스트", "test testing tdd"),
+    ("문서", "docs documentation writing prose"),
+    ("글", "writing copy prose"),
+    ("카피", "copy copywriting"),
+    ("계획", "plan planning roadmap"),
+    ("기획", "plan spec product"),
+    ("배포", "deploy deployment release ship"),
+    ("보안", "security audit vulnerability"),
+    ("성능", "performance perf optimize speed"),
+    ("최적화", "optimize optimization performance"),
+    ("접근성", "accessibility a11y wcag"),
+    ("엑셀", "xlsx spreadsheet excel"),
+    ("스프레드시트", "xlsx spreadsheet"),
+    ("피피티", "pptx slides presentation deck"),
+    ("프레젠테이션", "pptx slides presentation"),
+    ("슬라이드", "slides pptx deck"),
+    ("피디에프", "pdf"),
+    ("워드", "docx word document"),
+    ("이미지", "image photo picture"),
+    ("사진", "photo image photograph"),
+    ("영상", "video"),
+    ("마케팅", "marketing growth seo ads"),
+    ("광고", "ads advertising"),
+    ("카피라이팅", "copywriting copy"),
+    ("과학", "science scientific research"),
+    ("논문", "paper literature research"),
+    ("데이터", "data analysis dataframe"),
+    ("통계", "statistics statistical analysis"),
+    ("옵시디언", "obsidian vault note markdown"),
+    ("노트", "note markdown obsidian"),
+    ("브라우저", "browser web page automation"),
+    ("자동화", "automation browser workflow"),
+    ("스크래핑", "scrape scraping extract"),
+    ("리서치", "research lookup search"),
+    ("번역", "translation translate"),
+    ("회고", "retro retrospective"),
+    ("인수인계", "handoff"),
+    ("설계", "design architecture spec"),
+    ("아키텍처", "architecture design"),
+    ("리팩터링", "refactor refactoring simplify"),
+    ("단순화", "simplify simplification"),
+    ("명세", "spec specification requirements"),
+    ("티켓", "ticket tickets issue"),
+    ("이슈", "issue ticket triage"),
+    ("온보딩", "onboarding activation"),
+    ("결제", "payment billing checkout"),
+    ("실패", "failure fail error exception"),
+    ("원인", "cause root reason diagnosis"),
+    ("코드", "code coding implementation"),
+    ("코드베이스", "codebase architecture structure"),
+    ("구조", "structure architecture"),
+    ("파악", "understand overview analyze"),
+    ("이해", "understand explain"),
+    ("파일", "file files"),
+    ("추출", "extract extraction parse"),
+    ("정리", "organize clean format"),
+    ("가격", "pricing price"),
+    ("랜딩", "landing page hero"),
+    ("로고", "logo brand identity"),
+    ("브랜드", "brand identity guidelines"),
+    ("배너", "banner design"),
+    ("아이콘", "icon icons"),
+    ("폼", "form forms input"),
+    ("로그인", "auth login signup"),
+    ("데이터베이스", "database sql query"),
+    ("쿼리", "query sql"),
+    ("서버", "server backend api"),
+    ("api", "api endpoint rest graphql"),
+    ("클라우드", "cloud deployment infrastructure"),
+    ("도커", "docker container"),
+    ("쿠버네티스", "kubernetes k8s"),
+    ("깃", "git version control commit"),
+    ("커밋", "commit git"),
+    ("브랜치", "branch git worktree"),
+    // Acronyms / file formats.
+    ("ppt", "pptx slides presentation deck"),
+    ("pptx", "pptx slides presentation deck"),
+    ("pdf", "pdf document"),
+    ("excel", "xlsx spreadsheet"),
+    ("xls", "xlsx spreadsheet"),
+    ("word", "docx document"),
+    ("doc", "docx document"),
+    ("tdd", "tdd test-driven testing test"),
+    ("ui", "ui design interface"),
+    ("ux", "ux design usability"),
+    ("seo", "seo search optimization"),
+    ("mcp", "mcp server protocol"),
+    // Task vocabulary that otherwise falls through.
+    ("기능", "feature functionality"),
+    ("구현", "implement implementation"),
+    ("개선", "improve improvement optimize"),
+    ("아이디어", "ideas ideation"),
+    ("전환율", "conversion cro conversion-rate"),
+    ("단일세포", "single-cell scrna scrna-seq"),
+    ("세포", "cell cells"),
+    ("분석", "analysis analyze"),
+    ("분자", "molecule molecular"),
+    ("도킹", "docking dock"),
+    ("요구사항", "requirements spec specification"),
+    ("스펙", "spec specification"),
+    ("깨졌", "broken broke fail failing"),
+    ("갑자기", "sudden suddenly regression"),
+    ("왜", "why cause root"),
+    ("찾", "find diagnose"),
+    ("만들어", "create creator build make author"),
+    ("새", "new"),
+    ("스킬", "skill skills"),
+    ("변환", "convert conversion"),
+    ("컴포넌트", "component components"),
+    ("설정", "settings config"),
+    ("에러", "error exception"),
+    ("로그", "log logging"),
+    ("감사", "audit review"),
+    ("작성", "write create document"),
+    ("파이프라인", "pipeline ci-cd automation"),
+    ("최근", "recent last latest"),
+    ("뉴스", "news"),
+    ("검색", "search find"),
+    ("수정", "fix edit modify"),
+    ("문제", "problem issue bug"),
+    ("해결", "solve resolve fix"),
+];
+
+const STRONG_SYNONYMS: &[&str] = &["버그", "오류", "디버깅", "에러", "실패", "깨졌", "문제", "해결"];
+
+const STOP: &[&str] = &[
+    "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "is", "are", "be",
+    "it", "this", "that", "my", "me", "i", "you", "we", "they", "좀", "이", "그", "저", "것",
+    "수", "등", "및", "그리고", "하지만", "하는", "하게", "해서", "으로", "에서", "에게", "부터",
+    "까지", "해줘", "해주세요", "알려줘", "보여줘", "만들어줘", "찾아줘", "도와줘", "어때", "어떤",
+    "어떻게",
+];
+
+const PARTICLES: &[&str] = &[
+    "으로", "에서", "에게", "부터", "까지", "해주세요", "해줘", "입니다", "이다", "로", "를",
+    "을", "의", "가", "이", "은", "는", "도", "와", "과", "만",
+];
+
+fn char_len(s: &str) -> usize {
+    s.chars().count()
+}
+
+fn is_hangul(c: char) -> bool {
+    ('\u{AC00}'..='\u{D7A3}').contains(&c)
+}
+
+fn is_ascii_word(c: char) -> bool {
+    c.is_ascii_alphanumeric()
+}
+
+fn strip_particle(word: &str) -> String {
+    if !word.chars().any(is_hangul) {
+        return word.to_string();
+    }
+    for p in PARTICLES {
+        if char_len(word) > char_len(p) + 1 && word.ends_with(p) {
+            return word[..word.len() - p.len()].to_string();
+        }
+    }
+    word.to_string()
+}
+
+fn add_english_variants(w: &str, out: &mut HashSet<String>) {
+    let n = w.len();
+    if n > 4 && w.ends_with("ies") {
+        out.insert(format!("{}y", &w[..n - 3]));
+    }
+    if n > 4 && w.ends_with("ing") {
+        out.insert(w[..n - 3].to_string());
+    }
+    if n > 3 && w.ends_with('s') {
+        out.insert(w[..n - 1].to_string());
+    }
+    if n > 5 && w.ends_with("ed") {
+        out.insert(w[..n - 2].to_string());
+    }
+    if w.chars().any(|c| c.is_ascii_digit()) {
+        let mut part = String::new();
+        let mut prev_digit: Option<bool> = None;
+        for c in w.chars() {
+            let is_digit = c.is_ascii_digit();
+            if let Some(prev) = prev_digit {
+                if prev != is_digit && !part.is_empty() {
+                    if char_len(&part) > 1 {
+                        out.insert(std::mem::take(&mut part));
+                    } else {
+                        part.clear();
+                    }
+                }
+            }
+            part.push(c);
+            prev_digit = Some(is_digit);
+        }
+        if char_len(&part) > 1 {
+            out.insert(part);
+        }
+    }
+}
+
+pub fn tokenize(text: &str) -> Vec<String> {
+    let lower = text.to_lowercase();
+    let mut normalized = String::with_capacity(lower.len() + 8);
+    let mut prev: Option<char> = None;
+    for c in lower.chars() {
+        if let Some(p) = prev {
+            let boundary = (is_ascii_word(p) && is_hangul(c)) || (is_hangul(p) && is_ascii_word(c));
+            if boundary {
+                normalized.push(' ');
+            }
+        }
+        if c.is_alphanumeric() {
+            normalized.push(c);
+        } else if !normalized.ends_with(' ') {
+            normalized.push(' ');
+        }
+        prev = Some(c);
+    }
+
+    let mut out: HashSet<String> = HashSet::new();
+    for raw in normalized.split_whitespace() {
+        if char_len(raw) < 2 || STOP.contains(&raw) {
+            continue;
+        }
+        let w = strip_particle(raw);
+        if char_len(&w) < 2 || STOP.contains(&w.as_str()) {
+            continue;
+        }
+        out.insert(w.clone());
+        if w.chars().any(is_hangul) {
+            let chars: Vec<char> = w.chars().collect();
+            for pair in chars.windows(2) {
+                out.insert(pair.iter().collect());
+            }
+        } else {
+            add_english_variants(&w, &mut out);
+        }
+    }
+    out.into_iter().collect()
+}
+
+pub fn build_query_weights(text: &str) -> HashMap<String, f64> {
+    let mut weights: HashMap<String, f64> = HashMap::new();
+    for t in tokenize(text) {
+        weights.insert(t, 1.0);
+    }
+    for (ko, en) in SYNONYMS {
+        if !text.contains(ko) {
+            continue;
+        }
+        let weight = if STRONG_SYNONYMS.contains(ko) { 0.85 } else { 0.55 };
+        for t in tokenize(en) {
+            weights.entry(t).or_insert(weight);
+        }
+    }
+    weights
+}
+
+#[derive(Debug, Clone)]
+pub struct Skill {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub hidden: bool,
+    id_tokens: HashSet<String>,
+    name_tokens: HashSet<String>,
+    desc_tokens: HashSet<String>,
+    desc_lower: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Hit {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub hidden: bool,
+    pub score: f64,
+    pub matched: Vec<String>,
+}
+
+fn parse_frontmatter(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n"))?;
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        if trimmed == "---" {
+            return Some(&rest[..offset]);
+        }
+        offset += line.len();
+    }
+    None
+}
+
+fn field<'a>(fm: &'a str, key: &str) -> Option<&'a str> {
+    for line in fm.lines() {
+        if let Some(rest) = line.strip_prefix(key) {
+            if let Some(value) = rest.strip_prefix(':') {
+                let v = value.trim();
+                let v = v.trim_matches(|c| c == '"' || c == '\'');
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+fn is_hidden(fm: &str) -> bool {
+    for line in fm.lines() {
+        if let Some(rest) = line.strip_prefix("disable-model-invocation:") {
+            if rest.trim().split_whitespace().next() == Some("true") {
+                return true;
+            }
+        }
+        if line.trim() == "opencode/autoinvoke: false" {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn load_skills(root: &Path) -> Vec<Skill> {
+    let mut rows = Vec::new();
+    let Ok(entries) = fs::read_dir(root) else {
+        return rows;
+    };
+    for entry in entries.flatten() {
+        if !entry.path().is_dir() {
+            continue;
+        }
+        let id = entry.file_name().to_string_lossy().to_string();
+        let file = entry.path().join("SKILL.md");
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
+        let fm = parse_frontmatter(&text).unwrap_or("");
+        let name = field(fm, "name").unwrap_or(&id).to_string();
+        let description = field(fm, "description").unwrap_or("").to_string();
+        rows.push(Skill {
+            id_tokens: tokenize(&id.replace(['-', '_'], " ")).into_iter().collect(),
+            name_tokens: tokenize(&name).into_iter().collect(),
+            desc_tokens: tokenize(&description).into_iter().collect(),
+            desc_lower: description.to_lowercase(),
+            hidden: is_hidden(fm),
+            id,
+            name,
+            description,
+        });
+    }
+    rows
+}
+
+fn normalized_phrase(q: &str) -> String {
+    let mut out = String::new();
+    let mut space = false;
+    for c in q.to_lowercase().chars() {
+        if c.is_alphanumeric() {
+            out.push(c);
+            space = false;
+        } else if !space && !out.is_empty() {
+            out.push(' ');
+            space = true;
+        }
+    }
+    out.trim().to_string()
+}
+
+fn translation_suffix(id: &str) -> bool {
+    const SUFFIXES: &[&str] = &[
+        "-ar", "-de", "-es", "-zh", "-zht", "-ja", "-fr", "-pt", "-ru", "-ko", "-it", "-nl",
+        "-pl", "-tr", "-vi", "-th", "-id",
+    ];
+    SUFFIXES.iter().any(|s| id.ends_with(s))
+}
+
+pub fn search(query: &str, limit: usize, root: &Path) -> (Vec<Skill>, Vec<Hit>) {
+    let rows = load_skills(root);
+    let weights = build_query_weights(query);
+    if weights.is_empty() {
+        return (rows, Vec::new());
+    }
+    let q: Vec<String> = weights.keys().cloned().collect();
+
+    let mut df: HashMap<String, usize> = HashMap::new();
+    for t in &q {
+        let mut n = 0;
+        for s in &rows {
+            if s.id_tokens.contains(t) || s.name_tokens.contains(t) || s.desc_tokens.contains(t) {
+                n += 1;
+            }
+        }
+        df.insert(t.clone(), n);
+    }
+    let total = rows.len() as f64;
+    let idf = |t: &str| (1.0 + total / (*df.get(t).unwrap_or(&0)).max(1) as f64).ln();
+    let primary_total = weights.values().filter(|w| **w == 1.0).count().max(1) as f64;
+    let phrase = normalized_phrase(query);
+
+    let mut hits = Vec::new();
+    for s in &rows {
+        let mut id_score = 0.0;
+        let mut name_score = 0.0;
+        let mut desc_score = 0.0;
+        let mut primary_matched = 0usize;
+        let mut matched: Vec<String> = Vec::new();
+
+        for t in &q {
+            let w = idf(t) * weights[t];
+            let hit = if s.id_tokens.contains(t) {
+                Some((if char_len(&s.id) <= 3 { 1.8 } else { 3.0 }, 0))
+            } else if s.name_tokens.contains(t) {
+                Some((2.6, 1))
+            } else if s.desc_tokens.contains(t) {
+                Some((1.0, 2))
+            } else {
+                None
+            };
+            if let Some((hit, slot)) = hit {
+                match slot {
+                    0 => id_score += w * hit,
+                    1 => name_score += w * hit,
+                    _ => desc_score += w * hit,
+                }
+                if !matched.contains(t) {
+                    matched.push(t.clone());
+                }
+                if weights[t] == 1.0 {
+                    primary_matched += 1;
+                }
+            }
+        }
+
+        let length_norm = 1.0 / (1.0 + s.desc_tokens.len() as f64 / 30.0).sqrt();
+        let mut score = id_score + name_score + desc_score * length_norm;
+        if phrase.len() >= 5 && s.desc_lower.contains(&phrase) {
+            score += 3.5;
+        }
+        if phrase.len() >= 5 && s.id.replace(['-', '_'], " ").contains(&phrase) {
+            score += 4.0;
+        }
+        if matched.len() >= 2 {
+            score += 0.6 * (matched.len() - 1) as f64;
+        }
+        let coverage = (primary_matched as f64 / primary_total).min(1.0);
+        score *= 0.55 + 0.45 * coverage;
+        const FORMATS: &[&str] = &["xlsx", "docx", "pptx", "xls", "doc", "ppt", "pdf"];
+        if q.iter().any(|t| t.as_str() == s.id) && FORMATS.contains(&s.id.as_str()) {
+            score += 12.0;
+        }
+        if translation_suffix(&s.id) {
+            score *= 0.25;
+        }
+        if score > 0.0 {
+            hits.push(Hit {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                description: s.description.clone(),
+                hidden: s.hidden,
+                score,
+                matched: matched.clone(),
+            });
+        }
+    }
+
+    hits.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    hits.truncate(limit);
+    (rows, hits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn top(q: &str) -> Option<String> {
+        let root = default_root();
+        if !root.exists() {
+            return None;
+        }
+        search(q, 1, &root).1.first().map(|h| h.id.clone())
+    }
+
+    #[test]
+    fn korean_bigrams_and_words() {
+        let t = tokenize("코드베이스 구조");
+        assert!(t.contains(&"코드베이스".to_string()));
+        assert!(t.contains(&"구조".to_string()));
+    }
+
+    #[test]
+    fn particles_and_script_boundaries() {
+        assert!(tokenize("PPT를").contains(&"ppt".to_string()));
+        assert!(tokenize("TDD로").contains(&"tdd".to_string()));
+        assert!(tokenize("테스트가").contains(&"테스트".to_string()));
+    }
+
+    #[test]
+    fn english_plurals() {
+        let t = tokenize("vulnerabilities reviews");
+        assert!(t.contains(&"vulnerability".to_string()));
+        assert!(t.contains(&"review".to_string()));
+    }
+
+    #[test]
+    fn mixed_alphanumeric_tokens_split() {
+        let t = tokenize("last30days");
+        assert!(t.contains(&"last".to_string()));
+        assert!(t.contains(&"30".to_string()));
+        assert!(t.contains(&"days".to_string()));
+    }
+
+    #[test]
+    fn synonyms_weigh_less_than_direct_terms() {
+        let w = build_query_weights("결제 실패");
+        assert_eq!(w.get("결제"), Some(&1.0));
+        assert!(w.get("payment").copied().unwrap_or(0.0) < 1.0);
+    }
+
+    #[test]
+    fn routes_debugging() {
+        if let Some(id) = top("결제 실패 버그 원인 찾기") {
+            assert_eq!(id, "diagnosing-bugs");
+        }
+    }
+
+    #[test]
+    fn routes_code_review() {
+        if let Some(id) = top("PR 코드 리뷰해줘") {
+            assert_eq!(id, "code-review");
+        }
+    }
+
+    #[test]
+    fn routes_xlsx() {
+        if let Some(id) = top("엑셀 파일에서 표 추출해서 정리") {
+            assert_eq!(id, "xlsx");
+        }
+    }
+
+    #[test]
+    fn routes_docx() {
+        if let Some(id) = top("워드 문서 작성해줘") {
+            assert_eq!(id, "docx");
+        }
+    }
+
+    #[test]
+    fn nonsense_has_no_match() {
+        if default_root().exists() {
+            assert!(search("zxqv wplk", 5, &default_root()).1.is_empty());
+        }
+    }
+}
+

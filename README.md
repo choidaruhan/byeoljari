@@ -2,23 +2,28 @@
 
 > 흩어진 스킬(별)을 이어, 지금 작업에 필요한 별을 찾습니다.
 
-A local skill router for coding agents. It hides the full skill catalog from the
-prompt, searches it when a task arrives, and lets the model load only the skill
-that actually fits.
+A local skill router for coding agents, written in Rust. It hides the full skill
+catalog from the prompt, searches it when a task arrives, and lets the model load
+only the skill that actually fits.
 
-- **99% fewer always-on tokens.** 379 skill descriptions ≈ 40,200 tokens → 6 core skills ≈ 780.
-- **Local and deterministic.** Keyword scoring with Korean/English normalization; no API calls, ~110 ms per query.
+- **99% fewer always-on tokens.** 380 skill descriptions ≈ 40,200 tokens → 6 core skills ≈ 780.
+- **Local and deterministic.** Korean/English tokenization and scoring; no API calls.
+- **Fast.** Single native binary, no runtime.
 - **Load, don't list.** Hidden skills stay installed and loadable by ID.
 - **AI judges.** The router returns up to five candidates; the model picks 0–2.
 
 ## Install
 
-Requires Node.js 20+.
+```bash
+cargo install --path .
+byeol status
+```
+
+Or build and copy the binary yourself:
 
 ```bash
-cd byeoljari
-npm link          # installs the `byeol` command
-byeol status
+cargo build --release
+cp target/release/byeol ~/.local/bin/byeol
 ```
 
 The skill library is read from `~/.agents/skills` (override with `BYEOLJARI_SKILLS`).
@@ -40,13 +45,20 @@ byeol eval --verbose                   # routing quality
 user task
   → global AGENTS.md asks for skill-router on non-trivial work
   → byeol find scores every installed skill
-       tokenize (KO particles, script boundaries, bigrams)
-       synonyms (KO ↔ EN) with lower weight than direct terms
-       IDF + id/name/description weights + description-length normalization
+       tokenize (KO particles, script boundaries, bigrams, alnum splits)
+       synonyms (KO ↔ EN), intent words weighted higher
+       IDF + id/name/description weights + length normalization
        coverage + phrase bonuses, translation demotion
   → top 5 candidates
   → model judges, loads 0-2 with the skill tool
 ```
+
+| Module | Role |
+| --- | --- |
+| `src/search.rs` | tokenizer, synonyms, IDF scoring, ranking |
+| `src/visibility.rs` | hide/restore frontmatter flags, legacy migration |
+| `src/eval.rs` | precision@1 / recall@3 / recall@5 |
+| `src/main.rs` | CLI |
 
 Hiding adds `disable-model-invocation: true  # byeoljari` to each `SKILL.md`.
 Only the advertised list changes; files, scripts, and IDs stay intact.
@@ -67,10 +79,11 @@ colloquial set is the next milestone.
 ## Development
 
 ```bash
-npm test              # 14 tests (search + visibility)
-npm run eval          # precision/recall
-node --test test/     # same
+cargo test           # 13 tests (search + visibility)
+cargo run -- eval    # routing quality
 ```
+
+The original JavaScript implementation is kept under `js/` for reference.
 
 ## Limitations
 
