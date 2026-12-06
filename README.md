@@ -22,17 +22,38 @@ byeol status
 ```
 
 From source: `cargo install --path .`, or download a platform archive from
-[releases](https://github.com/choidaruhan/byeoljari/releases).
+[releases](https://github.com/choidaruhan/byeoljari/releases). If `~/.cargo/bin`
+is not on your `PATH`, install into a directory that is:
+`cargo install --path . --root ~/.local`.
 
-The skill library is read from `~/.agents/skills` (override with `BYEOLJARI_SKILLS`).
+## Discovery
+
+`byeol` searches the same skill sources as OpenCode, low to high precedence:
+
+1. `~/.claude/skills`
+2. `.claude/skills`, from the filesystem root to the current directory
+3. `~/.agents/skills`
+4. `.agents/skills`, from the filesystem root to the current directory
+5. `~/.config/opencode/skills`
+6. `.opencode/skills`, from the filesystem root to the current directory
+
+Later sources win when two sources define the same skill ID. Root-level `*.md`
+files and nested `SKILL.md` files (up to six directories deep) are both valid.
+Hidden directories, `node_modules`, and symlinked skill directories are skipped
+so `byeol hide` never edits a link target.
+
+Override discovery with a path list in `BYEOLJARI_SKILLS` or repeatable
+`--root <path>` flags. `byeol status` prints every source it found.
 
 ## Usage
 
 ```bash
 byeol find "refactor 300 line function split simplify" --limit 5
-byeol hide          # hide all but the core skills
-byeol show          # restore the full catalog
-byeol status        # counts and core list
+byeol find "review jwt" --root ~/team-skills   # extra or override roots
+byeol hide --dry-run   # preview every file that would change
+byeol hide             # hide all but the core skills, in every root
+byeol show             # restore the full catalog
+byeol status           # effective skills, per-root counts, duplicates
 byeol eval --set heldout-en   # routing quality
 byeol stats                   # local query log summary
 ```
@@ -51,47 +72,58 @@ agent translates the task before searching:
 ```
 user task
   → skill-router asks for an English keyword query
-  → byeol find scores every installed skill
+  → byeol discovers OpenCode skill roots and dedupes by ID (later root wins)
+  → byeol find scores every effective skill
        tokenize (KO particles, script boundaries, bigrams, alnum splits)
-       synonyms (KO ↔ EN), intent words weighted higher
-       IDF + id/name/description weights + length normalization
-       coverage + phrase bonuses, translation demotion
+       synonyms (KO ↔ EN; English by token, Korean by longest word prefix)
+       IDF + id/name/alias/description weights + length normalization
+       coverage by query word (inflections, bigrams, synonyms)
+       phrase bonuses, translation demotion
   → top 5 candidates
   → model judges, loads 0-2 with the skill tool
 ```
 
 | Module | Role |
 | --- | --- |
-| `src/search.rs` | tokenizer, synonyms, IDF scoring, ranking |
-| `src/visibility.rs` | hide/restore frontmatter flags, legacy migration |
+| `src/search.rs` | root discovery, tokenizer, synonyms, IDF scoring, ranking |
+| `src/visibility.rs` | multi-root hide/restore, symlink safety, legacy migration |
 | `src/eval.rs` | precision@1 / recall@3 / recall@5 |
 | `src/main.rs` | CLI |
 
-Hiding adds `disable-model-invocation: true  # byeoljari` to each `SKILL.md`.
-Only the advertised list changes; files, scripts, and IDs stay intact.
+`byeol hide` adds `disable-model-invocation: true  # byeoljari` to every
+definition of a non-core skill in every discovered root. Symlinked `SKILL.md`
+files are reported and skipped. Only the advertised list changes; files,
+scripts, and IDs stay intact.
 
 ## Quality
 
 | set | precision@1 | recall@3 | recall@5 |
 | --- | ---: | ---: | ---: |
-| development, 36 (tuned) | 91.7% | 100% | 100% |
-| held-out Korean, 100 — BM25 | 25% | 35% | 39% |
-| held-out English, 100 — before aliases | 76% | 86% | 91% |
-| dev English, 50 — with aliases | 94% | 100% | 100% |
-| val English, 50 — with aliases | 92% | 100% | 100% |
-| fresh blind English, 50 | 48% | 74% | 74% |
-| fresh2 English, 20 — plain | 45% | 70% | 70% |
+| development, 36 (tuned) | 88.9% | 100% | 100% |
+| held-out Korean, 100 | 30% | 40% | 45% |
+| held-out English, 100 | 95% | 100% | 100% |
+| dev English, 50 | 94% | 100% | 100% |
+| val English, 50 | 96% | 100% | 100% |
+| fresh blind English, 50 | 50% | 74% | 74% |
+| fresh2 English, 20 — plain | 45% | 70% | 75% |
 | fresh2 English, 20 — capability label | 65% | 75% | 90% |
-| fresh3 English, 20 — plain | 30% | 55% | 70% |
-| **fresh3 English, 20 — capability label** | **65%** | **85%** | **95%** |
+| fresh3 English, 20 — plain | 35% | 55% | 65% |
+| fresh3 English, 20 — capability label | 65% | 80% | 90% |
+| held-out Korean, 30 | 43.3% | 56.7% | 56.7% |
+| held-out English, 30 | 96.7% | 100% | 100% |
 
-End-to-end (blind: top-5 given to a fresh model with no expected answers).
+Measured at v0.2.0 on the maintainer's 380-skill library. Five expected skills
+in the development set are not installed on that machine, which is why its
+precision@1 is 88.9% locally.
+
+End-to-end selection below was measured at v0.1.1; the v0.2.0 search changes
+have not been re-judged.
 
 | set | selection accuracy | oracle |
 | --- | ---: | ---: |
 | fresh blind, 50 | 35/50 (70%) | 37/50 |
 | fresh2, 20 (labels) | 17/20 (85%) | 18/20 |
-| **fresh3, 20 (labels)** | **19/20 (95%)** | 19/20 |
+| fresh3, 20 (labels) | 19/20 (95%) | 19/20 |
 | fresh2 + fresh3, 40 | 36/40 (90%) | 37/40 |
 
 fresh3 was written after the label work and measured once, without tuning. It is
@@ -151,7 +183,10 @@ Disable them for an A/B run with `BYEOLJARI_NO_ALIASES=1`.
 ## Development
 
 ```bash
-cargo test                                   # 14 tests
+cargo test                                   # 33 tests
+cargo run -- status                          # discovered roots and counts
+cargo run -- hide --dry-run                  # preview multi-root changes
+cargo run -- find "review jwt" --root ~/.agents/skills
 cargo run -- eval                            # development set
 cargo run -- eval --set heldout              # Korean held-out
 cargo run -- eval --set heldout-en           # English held-out
@@ -161,16 +196,21 @@ cargo run -- eval --set fresh-en             # fresh blind set (new phrasings)
 cargo run -- eval --set fresh2-en            # capability labels
 cargo run -- eval --set fresh2-plain         # same cases without labels
 cargo run -- eval --set heldout-ko-30        # same 30 cases, both languages
+cargo install --path . --root ~/.local       # install the local build
 ```
 
 The original JavaScript implementation is kept under `js/` for reference.
 
 ## Limitations
 
-- Lexical retrieval. A bad translation produces a bad search; the 74% top-1
-  number measures retrieval, not the agent's translation quality.
+- Lexical retrieval. A bad translation produces a bad search; the top-1 numbers
+  measure retrieval, not the agent's translation quality.
 - Near-duplicate skills (three TDD variants, four design skills) still cause
   ambiguity; the model's judgment covers most of it.
+- Explicit `skills` arrays in `opencode.json` and HTTP skill catalogs are not
+  discovered automatically. Pass them with `--root` or `BYEOLJARI_SKILLS`.
+- Symlinked skill directories are skipped so `byeol hide` never edits a link
+  target. Point `--root` at the real directory if needed.
 - `npx skills check` reports hidden skills as "modified" because the frontmatter
   flag changes the content hash. Updates still work.
 - After `npx skills update -g`, run `byeol hide` again.
