@@ -580,6 +580,7 @@ pub struct Skill {
     pub name: String,
     pub description: String,
     pub hidden: bool,
+    pub file: PathBuf,
     id_tokens: HashSet<String>,
     name_tokens: HashSet<String>,
     alias_tokens: HashSet<String>,
@@ -622,6 +623,14 @@ pub fn frontmatter_range(text: &str) -> Option<(usize, usize)> {
 fn parse_frontmatter(text: &str) -> Option<&str> {
     let (start, end) = frontmatter_range(text)?;
     Some(&text[start..end])
+}
+
+/// The skill body after the closing `---` line.
+pub fn frontmatter_body(text: &str) -> Option<&str> {
+    let (_, end) = frontmatter_range(text)?;
+    let rest = &text[end..];
+    let line_end = rest.find('\n').map(|i| i + 1).unwrap_or(rest.len());
+    Some(&rest[line_end..])
 }
 
 fn field(fm: &str, key: &str) -> Option<String> {
@@ -798,6 +807,7 @@ pub fn load_skills(roots: &[PathBuf]) -> Vec<Skill> {
                 id: sf.id,
                 name,
                 description,
+                file: sf.file,
             };
             by_id.insert(skill.id.clone(), skill);
         }
@@ -819,6 +829,92 @@ pub fn load_skills(roots: &[PathBuf]) -> Vec<Skill> {
         }
     }
     rows
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadedSkill {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub hidden: bool,
+    pub base: PathBuf,
+    pub files: Vec<String>,
+    pub body: String,
+}
+
+pub fn load_skill(id: &str, roots: &[PathBuf]) -> Result<LoadedSkill, String> {
+    let skill = load_skills(roots)
+        .into_iter()
+        .find(|s| s.id == id)
+        .ok_or_else(|| format!("unknown skill id \"{id}\""))?;
+    let text =
+        fs::read_to_string(&skill.file).map_err(|e| format!("{}: {e}", skill.file.display()))?;
+    let body = frontmatter_body(&text)
+        .unwrap_or(&text)
+        .trim_start()
+        .to_string();
+    let base = skill
+        .file
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf();
+    let files = if skill.file.file_name().and_then(|n| n.to_str()) == Some("SKILL.md") {
+        supporting_files(&base)
+    } else {
+        Vec::new()
+    };
+    Ok(LoadedSkill {
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        hidden: skill.hidden,
+        base,
+        files,
+        body,
+    })
+}
+
+fn supporting_files(base: &Path) -> Vec<String> {
+    fn walk(base: &Path, dir: &Path, depth: usize, out: &mut Vec<String>) {
+        if depth > 4 || out.len() >= 20 {
+            return;
+        }
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            if out.len() >= 20 {
+                return;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_file() {
+                if path.file_name().and_then(|n| n.to_str()) == Some("SKILL.md") {
+                    continue;
+                }
+                if let Ok(rel) = path.strip_prefix(base) {
+                    out.push(rel.to_string_lossy().replace('\\', "/"));
+                }
+            } else if meta.is_dir() {
+                walk(base, &path, depth + 1, out);
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    walk(base, base, 0, &mut out);
+    out
 }
 
 fn normalized_phrase(q: &str) -> String {
@@ -1073,6 +1169,7 @@ mod tests {
             name: id.to_string(),
             description: desc.to_string(),
             hidden: false,
+            file: PathBuf::new(),
             id_tokens: tokenize(&id.replace(['-', '_'], " ")).into_iter().collect(),
             name_tokens: tokenize(id).into_iter().collect(),
             alias_tokens: HashSet::new(),
@@ -1299,6 +1396,69 @@ mod tests {
         .unwrap();
         let rows = load_skills(&[root.clone()]);
         assert_eq!(rows[0].description, "line one line two line three");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn frontmatter_body_skips_the_closing_delimiter() {
+        let text = "---\nname: x\ndescription: y\n---  \n\n# Body\n";
+        assert_eq!(frontmatter_body(text), Some("\n# Body\n"));
+    }
+
+    #[test]
+    fn load_skill_returns_body_base_and_files() {
+        let root = temp_root("load");
+        std::fs::create_dir_all(root.join("demo").join("references")).unwrap();
+        std::fs::write(
+            root.join("demo").join("SKILL.md"),
+            "---\nname: Demo\ndescription: demo skill\n---\n\n# Demo\n\nFollow me.\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("demo").join("references").join("guide.md"),
+            "guide",
+        )
+        .unwrap();
+
+        let loaded = load_skill("demo", &[root.clone()]).unwrap();
+        assert_eq!(loaded.id, "demo");
+        assert_eq!(loaded.name, "Demo");
+        assert_eq!(loaded.base, root.join("demo"));
+        assert!(!loaded.hidden);
+        assert!(loaded.body.contains("# Demo"));
+        assert!(!loaded.body.contains("description:"));
+        assert!(loaded.files.contains(&"references/guide.md".to_string()));
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn load_skill_includes_hidden_skills_and_rejects_unknown_ids() {
+        let root = temp_root("load-hidden");
+        std::fs::create_dir_all(root.join("hidden")).unwrap();
+        std::fs::write(
+            root.join("hidden").join("SKILL.md"),
+            "---\nname: Hidden\ndescription: hidden\ndisable-model-invocation: true\n---\nbody\n",
+        )
+        .unwrap();
+
+        let loaded = load_skill("hidden", &[root.clone()]).unwrap();
+        assert!(loaded.hidden);
+        assert!(load_skill("missing", &[root.clone()]).is_err());
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn load_skill_flat_markdown_has_no_supporting_files() {
+        let root = temp_root("load-flat");
+        std::fs::write(
+            root.join("flat.md"),
+            "---\nname: Flat\ndescription: flat skill\n---\nbody\n",
+        )
+        .unwrap();
+        let loaded = load_skill("flat", &[root.clone()]).unwrap();
+        assert!(loaded.files.is_empty());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

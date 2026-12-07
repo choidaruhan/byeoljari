@@ -49,6 +49,7 @@ Override discovery with a path list in `BYEOLJARI_SKILLS` or repeatable
 
 ```bash
 byeol find "refactor 300 line function split simplify" --limit 5
+byeol load security-audit      # print the chosen skill body + base dir + files
 byeol find "review jwt" --root ~/team-skills   # extra or override roots
 byeol hide --dry-run   # preview every file that would change
 byeol hide             # hide all but the core skills, in every root
@@ -56,6 +57,15 @@ byeol show             # restore the full catalog
 byeol status           # effective skills, per-root counts, duplicates
 byeol eval --set heldout-en   # routing quality
 byeol stats                   # local query log summary
+```
+
+`find` returns candidates; `load` opens the chosen ID. This works without an
+agent-specific skill tool, so the same workflow runs in OpenCode, Claude Code,
+Codex, or any agent with a shell:
+
+```text
+Before non-trivial tasks: byeol find "<english keywords>" --limit 5.
+If a skill fits: byeol load <id> and follow it. Load at most 2.
 ```
 
 **Search in English keywords.** The skill descriptions are English, so the
@@ -80,7 +90,7 @@ user task
        coverage by query word (inflections, bigrams, synonyms)
        phrase bonuses, translation demotion
   → top 5 candidates
-  → model judges, loads 0-2 with the skill tool
+  → model judges, loads 0-2 with `byeol load <id>` or the host's skill tool
 ```
 
 | Module | Role |
@@ -112,7 +122,7 @@ scripts, and IDs stay intact.
 | held-out Korean, 30 | 43.3% | 56.7% | 56.7% |
 | held-out English, 30 | 96.7% | 100% | 100% |
 
-Measured at v0.2.2 on the maintainer's 380-skill library. Five expected skills
+Measured at v0.3.0 on the maintainer's 380-skill library. Five expected skills
 in the development set are not installed on that machine, which is why its
 precision@1 is 88.9% locally.
 
@@ -184,10 +194,11 @@ Disable them for an A/B run with `BYEOLJARI_NO_ALIASES=1`.
 ## Development
 
 ```bash
-cargo test                                   # 43 tests
+cargo test                                   # 47 tests
 cargo run -- status                          # discovered roots and counts
 cargo run -- hide --dry-run                  # preview multi-root changes
 cargo run -- find "review jwt" --root ~/.agents/skills
+cargo run -- load security-audit             # full skill body + supporting files
 cargo run -- eval                            # development set
 cargo run -- eval --set heldout              # Korean held-out
 cargo run -- eval --set heldout-en           # English held-out

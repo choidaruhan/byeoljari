@@ -28,6 +28,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "find" | "f" => run_find(rest),
+        "load" | "l" => run_load(rest),
         "hide" => run_hide(rest),
         "show" | "off" => run_show(rest),
         "status" => run_status(rest),
@@ -56,6 +57,7 @@ fn print_help() {
 
 usage:
   byeol find \"<task>\" [--limit 5] [--json] [--all] [--root <path>]...
+  byeol load <id> [--json] [--root <path>]...
   byeol hide [--core \"a,b,c\"] [--dry-run] [--root <path>]...
   byeol show [--dry-run] [--root <path>]...
   byeol status [--core \"a,b,c\"] [--root <path>]...
@@ -258,6 +260,73 @@ fn run_find(args: &[String]) -> ExitCode {
             h.matched.iter().take(8).cloned().collect::<Vec<_>>().join(", ")
         );
     }
+    ExitCode::SUCCESS
+}
+
+fn run_load(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(args, &["--json", "--root"], &["--root"], true) {
+        eprintln!("byeol load: {e}");
+        return ExitCode::from(2);
+    }
+
+    let mut ids = Vec::new();
+    let mut skip = false;
+    for (i, arg) in args.iter().enumerate() {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if arg == "--root" {
+            skip = i + 1 < args.len();
+            continue;
+        }
+        if arg.starts_with("--") {
+            continue;
+        }
+        ids.push(arg.as_str());
+    }
+    if ids.len() != 1 {
+        eprintln!("byeol load: expected exactly one skill id, e.g. byeol load security-audit");
+        return ExitCode::from(2);
+    }
+
+    let roots = roots_from(args);
+    let loaded = match search::load_skill(ids[0], &roots) {
+        Ok(loaded) => loaded,
+        Err(e) => {
+            eprintln!("byeol load: {e}");
+            return ExitCode::from(2);
+        }
+    };
+
+    if args.iter().any(|a| a == "--json") {
+        let payload = json!({
+            "id": loaded.id,
+            "name": loaded.name,
+            "description": loaded.description,
+            "hidden": loaded.hidden,
+            "base": loaded.base.display().to_string(),
+            "files": loaded.files,
+            "body": loaded.body,
+        });
+        println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+        return ExitCode::SUCCESS;
+    }
+
+    println!("skill: {}", loaded.id);
+    println!("name: {}", loaded.name);
+    println!("base: {}", loaded.base.display());
+    if loaded.hidden {
+        println!("hidden: true");
+    }
+    if !loaded.files.is_empty() {
+        println!("files:");
+        for file in &loaded.files {
+            println!("  {file}");
+        }
+    }
+    println!("---");
+    println!("{}", loaded.body);
     ExitCode::SUCCESS
 }
 
