@@ -666,11 +666,13 @@ struct StatsSummary {
     scored: usize,
     avg_top1_score: Option<f64>,
     top1: Vec<(String, usize)>,
+    misses: Vec<(String, usize)>,
 }
 
 fn summarize(rows: &[serde_json::Value]) -> StatsSummary {
     let mut unique: HashSet<String> = HashSet::new();
     let mut picks: HashMap<String, usize> = HashMap::new();
+    let mut misses: HashMap<String, usize> = HashMap::new();
     let mut zero = 0;
     let mut score_sum = 0.0;
     let mut scored = 0;
@@ -682,6 +684,9 @@ fn summarize(rows: &[serde_json::Value]) -> StatsSummary {
         let results = row.get("results").and_then(|v| v.as_u64());
         if top1.is_none() || results == Some(0) {
             zero += 1;
+            if let Some(query) = row.get("query").and_then(|v| v.as_str()) {
+                *misses.entry(query.to_string()).or_default() += 1;
+            }
         }
         if let Some(id) = top1 {
             *picks.entry(id.to_string()).or_default() += 1;
@@ -693,6 +698,8 @@ fn summarize(rows: &[serde_json::Value]) -> StatsSummary {
     }
     let mut top1: Vec<(String, usize)> = picks.into_iter().collect();
     top1.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let mut misses: Vec<(String, usize)> = misses.into_iter().collect();
+    misses.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     StatsSummary {
         queries: rows.len(),
         unique: unique.len(),
@@ -704,6 +711,7 @@ fn summarize(rows: &[serde_json::Value]) -> StatsSummary {
             Some(score_sum / scored as f64)
         },
         top1,
+        misses,
     }
 }
 
@@ -737,6 +745,9 @@ fn run_stats(args: &[String]) -> ExitCode {
             "top1": s.top1.iter().take(20)
                 .map(|(id, n)| json!({"id": id, "count": n}))
                 .collect::<Vec<_>>(),
+            "misses": s.misses.iter().take(20)
+                .map(|(query, n)| json!({"query": query, "count": n}))
+                .collect::<Vec<_>>(),
             "recent": rows.iter().rev().take(10).collect::<Vec<_>>(),
         });
         println!("{}", serde_json::to_string_pretty(&payload).unwrap());
@@ -760,6 +771,12 @@ fn run_stats(args: &[String]) -> ExitCode {
     println!("\ntop picks:");
     for (id, n) in s.top1.iter().take(10) {
         println!("  {n:>4}  {id}");
+    }
+    if !s.misses.is_empty() {
+        println!("\nno match:");
+        for (query, n) in s.misses.iter().take(10) {
+            println!("  {n:>4}  {query}");
+        }
     }
     println!("\nrecent:");
     for r in rows.iter().rev().take(5) {
@@ -878,5 +895,21 @@ mod tests {
         assert_eq!(s.scored, 2);
         assert_eq!(s.avg_top1_score, Some(15.0));
         assert_eq!(s.top1, vec![("x".to_string(), 1), ("y".to_string(), 1)]);
+        assert_eq!(
+            s.misses,
+            vec![("a".to_string(), 1), ("c".to_string(), 1)]
+        );
+    }
+
+    #[test]
+    fn summarize_groups_repeated_misses() {
+        let rows = vec![
+            json!({"query":"missing","top1":null,"results":0}),
+            json!({"query":"missing","top1":null,"results":0}),
+            json!({"query":"found","top1":"x","results":1}),
+        ];
+        let s = summarize(&rows);
+        assert_eq!(s.zero, 2);
+        assert_eq!(s.misses, vec![("missing".to_string(), 2)]);
     }
 }
