@@ -290,13 +290,14 @@ fn add_english_variants(w: &str, out: &mut HashSet<String>) {
         let mut prev_digit: Option<bool> = None;
         for c in w.chars() {
             let is_digit = c.is_ascii_digit();
-            if let Some(prev) = prev_digit {
-                if prev != is_digit && !part.is_empty() {
-                    if char_len(&part) > 1 {
-                        out.insert(std::mem::take(&mut part));
-                    } else {
-                        part.clear();
-                    }
+            if let Some(prev) = prev_digit
+                && prev != is_digit
+                && !part.is_empty()
+            {
+                if char_len(&part) > 1 {
+                    out.insert(std::mem::take(&mut part));
+                } else {
+                    part.clear();
                 }
             }
             part.push(c);
@@ -684,10 +685,10 @@ fn field(fm: &str, key: &str) -> Option<String> {
 
 pub fn is_hidden(fm: &str) -> bool {
     for line in fm.lines() {
-        if let Some(rest) = line.strip_prefix("disable-model-invocation:") {
-            if rest.trim().split_whitespace().next() == Some("true") {
-                return true;
-            }
+        if let Some(rest) = line.strip_prefix("disable-model-invocation:")
+            && rest.split_whitespace().next() == Some("true")
+        {
+            return true;
         }
         if line.trim() == "opencode/autoinvoke: false" {
             return true;
@@ -697,10 +698,10 @@ pub fn is_hidden(fm: &str) -> bool {
 }
 
 fn aliases_path() -> PathBuf {
-    if let Ok(p) = std::env::var("BYEOLJARI_ALIASES") {
-        if !p.is_empty() {
-            return PathBuf::from(p);
-        }
+    if let Ok(p) = std::env::var("BYEOLJARI_ALIASES")
+        && !p.is_empty()
+    {
+        return PathBuf::from(p);
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     Path::new(&home)
@@ -718,11 +719,11 @@ fn load_aliases() -> HashMap<String, Vec<String>> {
     let mut map: HashMap<String, Vec<String>> =
         serde_json::from_str(DEFAULT_ALIASES).unwrap_or_default();
     // A user file adds to the bundled defaults.
-    if let Ok(text) = fs::read_to_string(aliases_path()) {
-        if let Ok(user) = serde_json::from_str::<HashMap<String, Vec<String>>>(&text) {
-            for (id, list) in user {
-                map.entry(id).or_default().extend(list);
-            }
+    if let Ok(text) = fs::read_to_string(aliases_path())
+        && let Ok(user) = serde_json::from_str::<HashMap<String, Vec<String>>>(&text)
+    {
+        for (id, list) in user {
+            map.entry(id).or_default().extend(list);
         }
     }
     map
@@ -764,13 +765,12 @@ fn walk_skill_dir(dir: &Path, depth: usize, out: &mut Vec<SkillFile>) {
             if depth == 0
                 && path.extension().and_then(|e| e.to_str()) == Some("md")
                 && name != "SKILL.md"
+                && let Some(id) = path.file_stem().and_then(|s| s.to_str())
             {
-                if let Some(id) = path.file_stem().and_then(|s| s.to_str()) {
-                    out.push(SkillFile {
-                        id: id.to_string(),
-                        file: path,
-                    });
-                }
+                out.push(SkillFile {
+                    id: id.to_string(),
+                    file: path,
+                });
             }
             continue;
         }

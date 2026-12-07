@@ -82,11 +82,11 @@ fn roots_from(args: &[String]) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     let mut i = 0;
     while i < args.len() {
-        if args[i] == "--root" {
-            if let Some(v) = args.get(i + 1) {
-                roots.push(PathBuf::from(v));
-                i += 1;
-            }
+        if args[i] == "--root"
+            && let Some(v) = args.get(i + 1)
+        {
+            roots.push(PathBuf::from(v));
+            i += 1;
         }
         i += 1;
     }
@@ -606,10 +606,10 @@ fn run_eval(args: &[String]) -> ExitCode {
 }
 
 fn data_dir() -> PathBuf {
-    if let Ok(x) = std::env::var("XDG_DATA_HOME") {
-        if !x.is_empty() {
-            return PathBuf::from(x).join("byeoljari");
-        }
+    if let Ok(x) = std::env::var("XDG_DATA_HOME")
+        && !x.is_empty()
+    {
+        return PathBuf::from(x).join("byeoljari");
     }
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
         .join(".local")
