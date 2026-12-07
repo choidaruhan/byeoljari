@@ -762,6 +762,34 @@ pub fn discover_skill_files(root: &Path) -> Vec<SkillFile> {
     out
 }
 
+/// Count `SKILL.md` files under a directory, including plugin caches that
+/// normal discovery skips (it does not descend into `node_modules`).
+/// `status` uses this to describe sources it does not manage.
+pub fn count_skill_files(root: &Path) -> usize {
+    fn walk(dir: &Path, out: &mut usize) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
+                walk(&path, out);
+            } else if path.file_name().and_then(|n| n.to_str()) == Some("SKILL.md") {
+                *out += 1;
+            }
+        }
+    }
+    let mut count = 0;
+    walk(root, &mut count);
+    count
+}
+
 fn walk_skill_dir(dir: &Path, depth: usize, out: &mut Vec<SkillFile>) {
     // OpenCode searches six directories below the source root.
     if depth >= 6 {
@@ -1145,6 +1173,28 @@ mod tests {
         .unwrap();
         let rows = load_skills(&[dir.clone()]);
         assert_eq!(rows[0].description, "line one line two");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn count_skill_files_walks_plugin_caches() {
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("byeoljari-count-{n}"));
+        std::fs::create_dir_all(dir.join("a/node_modules/pkg/skills/x")).unwrap();
+        std::fs::write(
+            dir.join("a/node_modules/pkg/skills/x/SKILL.md"),
+            "---\nname: x\ndescription: x\n---\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("SKILL.md"),
+            "---\nname: top\ndescription: top\n---\n",
+        )
+        .unwrap();
+        assert_eq!(count_skill_files(&dir), 2);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -5,7 +5,7 @@ mod search;
 mod visibility;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -442,6 +442,48 @@ fn run_show(args: &[String]) -> ExitCode {
     }
 }
 
+/// Skill sources byeol does not manage. `status` lists them so it is clear
+/// that the catalog is smaller than everything on disk. Never searched or
+/// hidden: these paths are left untouched.
+const UNMANAGED_SOURCES: &[(&str, bool)] = &[
+    (".cache/opencode/npm", true),
+    (".hermes/skills", false),
+    (".claude/plugins", false),
+];
+
+struct UnmanagedSource {
+    count: usize,
+    path: PathBuf,
+    ephemeral: bool,
+}
+
+fn unmanaged_sources(home: &Path, roots: &[PathBuf]) -> Vec<UnmanagedSource> {
+    let mut out = Vec::new();
+    for (rel, ephemeral) in UNMANAGED_SOURCES {
+        let path = home.join(rel);
+        if !path.is_dir() {
+            continue;
+        }
+        // Already covered by an explicit root (or contains one): not unmanaged.
+        if roots
+            .iter()
+            .any(|r| path.starts_with(r) || r.starts_with(&path))
+        {
+            continue;
+        }
+        let count = search::count_skill_files(&path);
+        if count == 0 {
+            continue;
+        }
+        out.push(UnmanagedSource {
+            count,
+            path,
+            ephemeral: *ephemeral,
+        });
+    }
+    out
+}
+
 fn run_status(args: &[String]) -> ExitCode {
     if let Err(e) = validate_args(args, &["--core", "--root"], &["--core", "--root"], false) {
         eprintln!("byeol status: {e}");
@@ -463,6 +505,15 @@ fn run_status(args: &[String]) -> ExitCode {
     println!("roots:");
     for r in &s.roots {
         println!("  {:<4} {}", r.skills, r.path.display());
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    let unmanaged = unmanaged_sources(Path::new(&home), &roots);
+    if !unmanaged.is_empty() {
+        println!("other skill sources (not managed):");
+        for u in &unmanaged {
+            let label = if u.ephemeral { "  (ephemeral)" } else { "" };
+            println!("  {:<4} {}{}", u.count, u.path.display(), label);
+        }
     }
     if !s.duplicates.is_empty() {
         println!("duplicate ids: {}", s.duplicates.join(", "));
@@ -845,6 +896,40 @@ mod tests {
         assert_eq!(limit_from(&["--limit".into(), "3".into()]).unwrap(), 3);
         assert!(limit_from(&["--limit".into(), "abc".into()]).is_err());
         assert!(limit_from(&["--limit".into(), "0".into()]).is_err());
+    }
+
+    #[test]
+    fn unmanaged_sources_skip_managed_roots() {
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let home = std::env::temp_dir().join(format!("byeoljari-unmanaged-{n}"));
+        let managed = home.join(".cache/opencode/npm");
+        std::fs::create_dir_all(managed.join("p/skills/x")).unwrap();
+        std::fs::write(
+            managed.join("p/skills/x/SKILL.md"),
+            "---\nname: x\ndescription: x\n---\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(home.join(".hermes/skills/y")).unwrap();
+        std::fs::write(
+            home.join(".hermes/skills/y/SKILL.md"),
+            "---\nname: y\ndescription: y\n---\n",
+        )
+        .unwrap();
+
+        let out = unmanaged_sources(&home, &[managed.clone()]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].path, home.join(".hermes/skills"));
+        assert_eq!(out[0].count, 1);
+        assert!(!out[0].ephemeral);
+
+        let all = unmanaged_sources(&home, &[]);
+        assert_eq!(all.len(), 2);
+        assert!(all.iter().any(|u| u.ephemeral && u.count == 1));
+
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
