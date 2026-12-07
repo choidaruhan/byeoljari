@@ -204,7 +204,7 @@ fn run_find(args: &[String]) -> ExitCode {
                 json!({
                     "id": h.id,
                     "name": h.name,
-                    "score": (h.score * 100.0).round() / 100.0,
+                    "score": round_score(h.score),
                     "matched": h.matched.iter().take(8).collect::<Vec<_>>(),
                     "description": h.description.chars().take(160).collect::<String>(),
                     "hidden": h.hidden,
@@ -548,6 +548,24 @@ fn data_dir() -> PathBuf {
         .join("byeoljari")
 }
 
+fn round_score(score: f64) -> f64 {
+    (score * 100.0).round() / 100.0
+}
+
+fn log_entry(query: &str, hits: &[search::Hit], ts: u64) -> serde_json::Value {
+    let top5: Vec<&str> = hits.iter().take(5).map(|h| h.id.as_str()).collect();
+    let scores: Vec<f64> = hits.iter().take(5).map(|h| round_score(h.score)).collect();
+    json!({
+        "ts": ts,
+        "query": query,
+        "results": hits.len(),
+        "top1": hits.first().map(|h| h.id.clone()),
+        "top1_score": hits.first().map(|h| round_score(h.score)),
+        "top5": top5,
+        "scores": scores,
+    })
+}
+
 fn log_query(query: &str, hits: &[search::Hit]) {
     if std::env::var("BYEOLJARI_NO_LOG").is_ok() {
         return;
@@ -560,13 +578,7 @@ fn log_query(query: &str, hits: &[search::Hit]) {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let top5: Vec<&str> = hits.iter().take(5).map(|h| h.id.as_str()).collect();
-    let entry = json!({
-        "ts": ts,
-        "query": query,
-        "top1": hits.first().map(|h| h.id.clone()),
-        "top5": top5,
-    });
+    let entry = log_entry(query, hits, ts);
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -574,6 +586,55 @@ fn log_query(query: &str, hits: &[search::Hit]) {
     {
         use std::io::Write;
         let _ = writeln!(file, "{entry}");
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct StatsSummary {
+    queries: usize,
+    unique: usize,
+    zero: usize,
+    scored: usize,
+    avg_top1_score: Option<f64>,
+    top1: Vec<(String, usize)>,
+}
+
+fn summarize(rows: &[serde_json::Value]) -> StatsSummary {
+    let mut unique: HashSet<String> = HashSet::new();
+    let mut picks: HashMap<String, usize> = HashMap::new();
+    let mut zero = 0;
+    let mut score_sum = 0.0;
+    let mut scored = 0;
+    for row in rows {
+        if let Some(query) = row.get("query").and_then(|v| v.as_str()) {
+            unique.insert(query.to_string());
+        }
+        let top1 = row.get("top1").and_then(|v| v.as_str());
+        let results = row.get("results").and_then(|v| v.as_u64());
+        if top1.is_none() || results == Some(0) {
+            zero += 1;
+        }
+        if let Some(id) = top1 {
+            *picks.entry(id.to_string()).or_default() += 1;
+        }
+        if let Some(score) = row.get("top1_score").and_then(|v| v.as_f64()) {
+            score_sum += score;
+            scored += 1;
+        }
+    }
+    let mut top1: Vec<(String, usize)> = picks.into_iter().collect();
+    top1.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    StatsSummary {
+        queries: rows.len(),
+        unique: unique.len(),
+        zero,
+        scored,
+        avg_top1_score: if scored == 0 {
+            None
+        } else {
+            Some(score_sum / scored as f64)
+        },
+        top1,
     }
 }
 
@@ -589,25 +650,22 @@ fn run_stats(args: &[String]) -> ExitCode {
         .filter_map(|l| serde_json::from_str(l).ok())
         .collect();
 
-    let mut unique: HashSet<String> = HashSet::new();
-    let mut picks: HashMap<String, usize> = HashMap::new();
-    for r in &rows {
-        if let Some(q) = r.get("query").and_then(|v| v.as_str()) {
-            unique.insert(q.to_string());
-        }
-        if let Some(id) = r.get("top1").and_then(|v| v.as_str()) {
-            *picks.entry(id.to_string()).or_default() += 1;
-        }
-    }
-    let mut ranked: Vec<(String, usize)> = picks.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let s = summarize(&rows);
+    let zero_rate = if rows.is_empty() {
+        0.0
+    } else {
+        s.zero as f64 / rows.len() as f64 * 100.0
+    };
 
     if args.iter().any(|a| a == "--json") {
         let payload = json!({
             "path": path.display().to_string(),
-            "queries": rows.len(),
-            "unique": unique.len(),
-            "top1": ranked.iter().take(20)
+            "queries": s.queries,
+            "unique": s.unique,
+            "zero": s.zero,
+            "zeroRate": zero_rate,
+            "avgTop1Score": s.avg_top1_score.map(round_score),
+            "top1": s.top1.iter().take(20)
                 .map(|(id, n)| json!({"id": id, "count": n}))
                 .collect::<Vec<_>>(),
             "recent": rows.iter().rev().take(10).collect::<Vec<_>>(),
@@ -617,23 +675,36 @@ fn run_stats(args: &[String]) -> ExitCode {
     }
 
     println!(
-        "log: {} ({} queries, {} unique)",
+        "log: {} ({} queries, {} unique, {:.1}% no match)",
         path.display(),
-        rows.len(),
-        unique.len()
+        s.queries,
+        s.unique,
+        zero_rate
     );
     if rows.is_empty() {
         return ExitCode::SUCCESS;
     }
+    match s.avg_top1_score {
+        Some(avg) => println!("avg top1 score: {avg:.1} (n={})", s.scored),
+        None => println!("avg top1 score: n/a"),
+    }
     println!("\ntop picks:");
-    for (id, n) in ranked.iter().take(10) {
+    for (id, n) in s.top1.iter().take(10) {
         println!("  {n:>4}  {id}");
     }
     println!("\nrecent:");
     for r in rows.iter().rev().take(5) {
         let q = r.get("query").and_then(|v| v.as_str()).unwrap_or("-");
-        let id = r.get("top1").and_then(|v| v.as_str()).unwrap_or("-");
-        println!("  {q}  ->  {id}");
+        let id = r.get("top1").and_then(|v| v.as_str()).unwrap_or("no match");
+        let score = r.get("top1_score").and_then(|v| v.as_f64());
+        let results = r.get("results").and_then(|v| v.as_u64());
+        match (score, results) {
+            (Some(score), Some(results)) => {
+                println!("  {q}  ->  {id}  ({score:.1}, {results} results)");
+            }
+            (Some(score), None) => println!("  {q}  ->  {id}  ({score:.1})"),
+            _ => println!("  {q}  ->  {id}"),
+        }
     }
     ExitCode::SUCCESS
 }
@@ -697,5 +768,46 @@ mod tests {
             assert!(eval_text(set).is_some(), "missing {set}");
         }
         assert!(eval_text("nope").is_none());
+    }
+
+    fn hit(id: &str, score: f64) -> search::Hit {
+        search::Hit {
+            id: id.to_string(),
+            name: id.to_string(),
+            description: String::new(),
+            hidden: false,
+            score,
+            matched: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn log_entry_records_results_and_scores() {
+        let hits = vec![hit("alpha", 12.345), hit("beta", 6.789)];
+        let entry = log_entry("query", &hits, 42);
+        assert_eq!(entry["ts"], json!(42));
+        assert_eq!(entry["query"], json!("query"));
+        assert_eq!(entry["results"], json!(2));
+        assert_eq!(entry["top1"], json!("alpha"));
+        assert_eq!(entry["top5"], json!(["alpha", "beta"]));
+        assert_eq!(entry["top1_score"].as_f64(), Some(12.35));
+        assert_eq!(entry["scores"], json!([12.35, 6.79]));
+    }
+
+    #[test]
+    fn summarize_counts_zero_results_and_average_score() {
+        let rows = vec![
+            json!({"query":"a","top1":"x","results":1,"top1_score":10.0}),
+            json!({"query":"a","top1":null,"results":0}),
+            json!({"query":"b","top1":"y","top1_score":20}),
+            json!({"query":"c"}),
+        ];
+        let s = summarize(&rows);
+        assert_eq!(s.queries, 4);
+        assert_eq!(s.unique, 3);
+        assert_eq!(s.zero, 2);
+        assert_eq!(s.scored, 2);
+        assert_eq!(s.avg_top1_score, Some(15.0));
+        assert_eq!(s.top1, vec![("x".to_string(), 1), ("y".to_string(), 1)]);
     }
 }

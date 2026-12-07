@@ -112,7 +112,7 @@ scripts, and IDs stay intact.
 | held-out Korean, 30 | 43.3% | 56.7% | 56.7% |
 | held-out English, 30 | 96.7% | 100% | 100% |
 
-Measured at v0.2.0 on the maintainer's 380-skill library. Five expected skills
+Measured at v0.2.2 on the maintainer's 380-skill library. Five expected skills
 in the development set are not installed on that machine, which is why its
 precision@1 is 88.9% locally.
 
@@ -157,10 +157,11 @@ queries 90%, and end-to-end 85%.
 
 `byeol find` appends one JSON line per query to
 `$XDG_DATA_HOME/byeoljari/queries.jsonl` (default `~/.local/share/byeoljari/`).
-Fields: `ts`, `query`, `top1`, `top5`. Nothing leaves the machine.
+Fields: `ts`, `query`, `results`, `top1`, `top1_score`, `top5`, `scores`.
+Nothing leaves the machine. Old log lines without the newer fields still load.
 
 ```bash
-byeol stats          # counts, top picks, recent queries
+byeol stats          # zero-result rate, avg top1 score, top picks, recent
 byeol stats --json
 ```
 
@@ -183,7 +184,7 @@ Disable them for an A/B run with `BYEOLJARI_NO_ALIASES=1`.
 ## Development
 
 ```bash
-cargo test                                   # 41 tests
+cargo test                                   # 43 tests
 cargo run -- status                          # discovered roots and counts
 cargo run -- hide --dry-run                  # preview multi-root changes
 cargo run -- find "review jwt" --root ~/.agents/skills
