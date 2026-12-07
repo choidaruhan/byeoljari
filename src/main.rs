@@ -99,6 +99,45 @@ fn has_flag(args: &[String], flag: &str) -> bool {
     args.iter().any(|a| a == flag)
 }
 
+fn validate_args(
+    args: &[String],
+    allowed: &[&str],
+    valued: &[&str],
+    allow_positional: bool,
+) -> Result<(), String> {
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if arg.starts_with("--") {
+            if !allowed.contains(&arg.as_str()) {
+                return Err(format!("unknown option \"{arg}\""));
+            }
+            if valued.contains(&arg.as_str()) {
+                match args.get(i + 1) {
+                    Some(value) if !value.is_empty() && !value.starts_with("--") => i += 1,
+                    _ => return Err(format!("option \"{arg}\" needs a value")),
+                }
+            }
+        } else if !allow_positional {
+            return Err(format!("unexpected argument \"{arg}\""));
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+fn limit_from(args: &[String]) -> Result<usize, String> {
+    match value_of(args, "--limit") {
+        None => Ok(5),
+        Some(value) => match value.parse::<usize>() {
+            Ok(n) if n > 0 => Ok(n),
+            _ => Err(format!(
+                "invalid --limit \"{value}\" (expected a positive integer)"
+            )),
+        },
+    }
+}
+
 fn core_from(args: &[String]) -> Vec<String> {
     match value_of(args, "--core") {
         Some(list) => list
@@ -112,9 +151,22 @@ fn core_from(args: &[String]) -> Vec<String> {
 }
 
 fn run_find(args: &[String]) -> ExitCode {
-    let limit = value_of(args, "--limit")
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(5);
+    if let Err(e) = validate_args(
+        args,
+        &["--limit", "--json", "--all", "--root"],
+        &["--limit", "--root"],
+        true,
+    ) {
+        eprintln!("byeol find: {e}");
+        return ExitCode::from(2);
+    }
+    let limit = match limit_from(args) {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("byeol find: {e}");
+            return ExitCode::from(2);
+        }
+    };
     let show_all = args.iter().any(|a| a == "--all");
     let json_out = args.iter().any(|a| a == "--json");
     let roots = roots_from(args);
@@ -228,6 +280,15 @@ fn report_apply(result: &visibility::ApplyResult) {
 }
 
 fn run_hide(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(
+        args,
+        &["--core", "--dry-run", "--root"],
+        &["--core", "--root"],
+        false,
+    ) {
+        eprintln!("byeol hide: {e}");
+        return ExitCode::from(2);
+    }
     let core = core_from(args);
     let refs: Vec<&str> = core.iter().map(String::as_str).collect();
     let roots = roots_from(args);
@@ -271,6 +332,10 @@ fn run_hide(args: &[String]) -> ExitCode {
 }
 
 fn run_show(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(args, &["--dry-run", "--root"], &["--root"], false) {
+        eprintln!("byeol show: {e}");
+        return ExitCode::from(2);
+    }
     let roots = roots_from(args);
     if roots.is_empty() {
         eprintln!("byeol show: no skill roots found.");
@@ -309,6 +374,10 @@ fn run_show(args: &[String]) -> ExitCode {
 }
 
 fn run_status(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(args, &["--core", "--root"], &["--core", "--root"], false) {
+        eprintln!("byeol status: {e}");
+        return ExitCode::from(2);
+    }
     let core = core_from(args);
     let refs: Vec<&str> = core.iter().map(String::as_str).collect();
     let roots = roots_from(args);
@@ -332,16 +401,23 @@ fn run_status(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn run_eval(args: &[String]) -> ExitCode {
-    // Embedded at build time so the installed binary does not depend on the repo.
-    let set = value_of(args, "--set").unwrap_or_else(|| {
-        if args.iter().any(|a| a == "--heldout") {
-            "heldout"
-        } else {
-            "cases"
-        }
-    });
-    let text = match set {
+const EVAL_SETS: &[&str] = &[
+    "cases",
+    "heldout",
+    "heldout-en",
+    "dev-en",
+    "val-en",
+    "fresh-en",
+    "fresh2-en",
+    "fresh2-plain",
+    "fresh3-en",
+    "fresh3-plain",
+    "heldout-ko-30",
+    "heldout-en-30",
+];
+
+fn eval_text(set: &str) -> Option<&'static str> {
+    Some(match set {
         "cases" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/cases.json")),
         "heldout" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout.json")),
         "heldout-en" => {
@@ -364,12 +440,41 @@ fn run_eval(args: &[String]) -> ExitCode {
         "heldout-en-30" => {
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-en-30.json"))
         }
-        other => {
-            eprintln!(
-                "byeol eval: unknown set \"{other}\" (cases, heldout, heldout-ko-30, heldout-en-30)"
-            );
-            return ExitCode::from(2);
+        _ => return None,
+    })
+}
+
+fn run_eval(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(
+        args,
+        &[
+            "--set",
+            "--heldout",
+            "--verbose",
+            "--json",
+            "--limit",
+            "--root",
+        ],
+        &["--set", "--limit", "--root"],
+        false,
+    ) {
+        eprintln!("byeol eval: {e}");
+        return ExitCode::from(2);
+    }
+    // Embedded at build time so the installed binary does not depend on the repo.
+    let set = value_of(args, "--set").unwrap_or_else(|| {
+        if has_flag(args, "--heldout") {
+            "heldout"
+        } else {
+            "cases"
         }
+    });
+    let Some(text) = eval_text(set) else {
+        eprintln!(
+            "byeol eval: unknown set \"{set}\" (one of: {})",
+            EVAL_SETS.join(", ")
+        );
+        return ExitCode::from(2);
     };
     let cases: Vec<eval::Case> = match serde_json::from_str(text) {
         Ok(c) => c,
@@ -387,9 +492,13 @@ fn run_eval(args: &[String]) -> ExitCode {
             unknown.join(", ")
         );
     }
-    let limit = value_of(args, "--limit")
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(5);
+    let limit = match limit_from(args) {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("byeol eval: {e}");
+            return ExitCode::from(2);
+        }
+    };
     let result = eval::run(&cases, limit, &roots);
 
     if args.iter().any(|a| a == "--json") {
@@ -469,6 +578,10 @@ fn log_query(query: &str, hits: &[search::Hit]) {
 }
 
 fn run_stats(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(args, &["--json"], &[], false) {
+        eprintln!("byeol stats: {e}");
+        return ExitCode::from(2);
+    }
     let path = data_dir().join("queries.jsonl");
     let text = std::fs::read_to_string(&path).unwrap_or_default();
     let rows: Vec<serde_json::Value> = text
@@ -541,5 +654,48 @@ mod tests {
             roots_from(&args),
             vec![PathBuf::from("/a"), PathBuf::from("/b")]
         );
+    }
+
+    #[test]
+    fn validate_args_rejects_unknown_and_valueless_options() {
+        assert!(validate_args(&["--nope".into()], &["--json"], &[], true).is_err());
+        assert!(validate_args(&["--limit".into()], &["--limit"], &["--limit"], true).is_err());
+        assert!(validate_args(
+            &["--limit".into(), "--json".into()],
+            &["--limit", "--json"],
+            &["--limit"],
+            true
+        )
+        .is_err());
+        assert!(validate_args(
+            &["--root".into(), "/tmp".into()],
+            &["--root"],
+            &["--root"],
+            true
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn validate_args_respects_positionals() {
+        assert!(validate_args(&["query".into()], &[], &[], true).is_ok());
+        assert!(validate_args(&["query".into()], &[], &[], false).is_err());
+    }
+
+    #[test]
+    fn limit_defaults_and_requires_positive_integer() {
+        assert_eq!(limit_from(&[]).unwrap(), 5);
+        assert_eq!(limit_from(&["--limit".into(), "3".into()]).unwrap(), 3);
+        assert!(limit_from(&["--limit".into(), "abc".into()]).is_err());
+        assert!(limit_from(&["--limit".into(), "0".into()]).is_err());
+    }
+
+    #[test]
+    fn every_eval_set_has_embedded_data() {
+        assert_eq!(EVAL_SETS.len(), 12);
+        for set in EVAL_SETS {
+            assert!(eval_text(set).is_some(), "missing {set}");
+        }
+        assert!(eval_text("nope").is_none());
     }
 }

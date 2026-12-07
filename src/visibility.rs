@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 
-use crate::search::discover_skill_files;
+use crate::search::{discover_skill_files, frontmatter_range, is_hidden};
 
 pub const MARKER: &str = "# byeoljari";
 pub const DEFAULT_CORE: &[&str] = &[
@@ -31,28 +31,6 @@ fn is_legacy_line(line: &str) -> bool {
     t.starts_with("disable-model-invocation:") && t.contains("# skill-router")
 }
 
-fn hides_itself(fm: &str) -> bool {
-    fm.lines().any(|line| {
-        line.strip_prefix("disable-model-invocation:")
-            .map(|rest| rest.split_whitespace().next() == Some("true"))
-            .unwrap_or(false)
-    }) || fm
-        .lines()
-        .any(|line| line.trim() == "opencode/autoinvoke: false")
-}
-
-fn frontmatter_range(text: &str) -> Option<(usize, usize)> {
-    let start = if text.starts_with("---\n") {
-        4
-    } else if text.starts_with("---\r\n") {
-        5
-    } else {
-        return None;
-    };
-    let close = text[start..].find("\n---")?;
-    Some((start, start + close))
-}
-
 fn hide(text: &str) -> String {
     // Migrate flags written by the pre-project prototype.
     if text.lines().any(is_legacy_line) {
@@ -72,7 +50,7 @@ fn hide(text: &str) -> String {
     let Some((start, end)) = frontmatter_range(text) else {
         return text.to_string();
     };
-    if hides_itself(&text[start..end]) {
+    if is_hidden(&text[start..end]) {
         return text.to_string();
     }
     let mut out = String::with_capacity(text.len() + flag_line().len());
@@ -231,7 +209,7 @@ pub fn status(roots: &[PathBuf], core: &[&str]) -> Status {
                 .unwrap_or("");
             let state = if text.lines().any(is_our_line) {
                 SkillState::RouterHidden
-            } else if hides_itself(fm) {
+            } else if is_hidden(fm) {
                 SkillState::NativeHidden
             } else {
                 SkillState::Visible
@@ -436,5 +414,11 @@ mod tests {
 
         fs::remove_dir_all(root).unwrap();
         fs::remove_dir_all(target).unwrap();
+    }
+
+    #[test]
+    fn hide_does_not_duplicate_flag_after_non_delimiter_dashes() {
+        let text = "---\nname: x\n---extra\ndisable-model-invocation: true\n---\n";
+        assert_eq!(hide(text), text);
     }
 }

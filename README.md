@@ -183,7 +183,7 @@ Disable them for an A/B run with `BYEOLJARI_NO_ALIASES=1`.
 ## Development
 
 ```bash
-cargo test                                   # 33 tests
+cargo test                                   # 41 tests
 cargo run -- status                          # discovered roots and counts
 cargo run -- hide --dry-run                  # preview multi-root changes
 cargo run -- find "review jwt" --root ~/.agents/skills

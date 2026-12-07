@@ -597,17 +597,31 @@ pub struct Hit {
     pub matched: Vec<String>,
 }
 
-fn parse_frontmatter(text: &str) -> Option<&str> {
-    let rest = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n"))?;
-    let mut offset = 0;
-    for line in rest.split_inclusive('\n') {
-        let trimmed = line.trim_end_matches(['\r', '\n']);
+/// Byte range of the frontmatter body, excluding the `---` delimiters.
+/// A closing delimiter is a line that is exactly `---` (trailing whitespace
+/// allowed); indented or prefixed dash lines are content.
+pub fn frontmatter_range(text: &str) -> Option<(usize, usize)> {
+    let start = if text.starts_with("---\n") {
+        4
+    } else if text.starts_with("---\r\n") {
+        5
+    } else {
+        return None;
+    };
+    let mut offset = start;
+    for line in text[start..].split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(['\r', '\n', ' ', '\t']);
         if trimmed == "---" {
-            return Some(&rest[..offset]);
+            return Some((start, offset));
         }
         offset += line.len();
     }
     None
+}
+
+fn parse_frontmatter(text: &str) -> Option<&str> {
+    let (start, end) = frontmatter_range(text)?;
+    Some(&text[start..end])
 }
 
 fn field(fm: &str, key: &str) -> Option<String> {
@@ -635,12 +649,28 @@ fn field(fm: &str, key: &str) -> Option<String> {
             }
             return Some(parts.join(" "));
         }
-        return Some(v.trim_matches(|c| c == '"' || c == '\'').to_string());
+        // Plain scalars may continue on indented lines.
+        let mut parts = Vec::new();
+        let first = v.trim_matches(|c| c == '"' || c == '\'');
+        if !first.is_empty() {
+            parts.push(first.to_string());
+        }
+        for next in &lines[i + 1..] {
+            if next.trim().is_empty() {
+                continue;
+            }
+            if next.starts_with(' ') || next.starts_with('\t') {
+                parts.push(next.trim().to_string());
+            } else {
+                break;
+            }
+        }
+        return Some(parts.join(" "));
     }
     None
 }
 
-fn is_hidden(fm: &str) -> bool {
+pub fn is_hidden(fm: &str) -> bool {
     for line in fm.lines() {
         if let Some(rest) = line.strip_prefix("disable-model-invocation:") {
             if rest.trim().split_whitespace().next() == Some("true") {
@@ -1235,6 +1265,41 @@ mod tests {
 
         std::fs::remove_dir_all(root).unwrap();
         std::fs::remove_dir_all(target).unwrap();
+    }
+
+    #[test]
+    fn frontmatter_allows_trailing_space_on_closing_delimiter() {
+        let text = "---\nname: x\ndescription: y\n---  \n\n# body\n";
+        assert_eq!(
+            parse_frontmatter(text),
+            Some("name: x\ndescription: y\n")
+        );
+    }
+
+    #[test]
+    fn frontmatter_closes_only_on_a_delimiter_line() {
+        assert_eq!(
+            parse_frontmatter("---\ndescription: |\n  ---\n  body\n---\n"),
+            Some("description: |\n  ---\n  body\n")
+        );
+        assert_eq!(
+            parse_frontmatter("---\nname: x\n---extra\n---\n"),
+            Some("name: x\n---extra\n")
+        );
+    }
+
+    #[test]
+    fn plain_multiline_description_folds_indented_lines() {
+        let root = temp_root("multiline");
+        std::fs::create_dir_all(root.join("x")).unwrap();
+        std::fs::write(
+            root.join("x").join("SKILL.md"),
+            "---\nname: x\ndescription: line one\n  line two\n  line three\n---\n",
+        )
+        .unwrap();
+        let rows = load_skills(&[root.clone()]);
+        assert_eq!(rows[0].description, "line one line two line three");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
 
