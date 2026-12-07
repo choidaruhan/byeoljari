@@ -189,9 +189,34 @@ const SYNONYMS: &[(&str, &str)] = &[
     ("수정", "fix edit modify"),
     ("문제", "problem issue bug"),
     ("해결", "solve resolve fix"),
+    // Everyday Korean that otherwise leaves a query with no English token.
+    ("다크모드", "dark mode theme"),
+    ("다크테마", "dark mode theme"),
+    ("테마", "theme dark mode"),
+    ("모바일", "mobile touch viewport"),
+    ("폰", "mobile phone"),
+    ("터치", "touch tap"),
+    ("탭", "tap touch"),
+    ("시계열", "time series forecasting"),
+    ("예측", "forecast prediction"),
+    ("스크린샷", "screenshot capture browser automation"),
+    ("캡처", "screenshot capture browser automation"),
+    ("이탈률", "churn retention"),
+    ("이탈", "churn retention"),
+    ("구독", "subscription billing"),
+    ("취소", "cancel cancellation churn"),
+    ("문헌고찰", "literature review synthesis"),
+    ("선행연구", "literature review paper"),
+    ("체계적", "systematic review"),
+    ("정규분포", "normal distribution statistics"),
+    ("분포", "distribution statistics"),
+    ("수집", "scrape crawling collect browser automation"),
+    ("매일", "daily scrape"),
 ];
 
-const STRONG_SYNONYMS: &[&str] = &["버그", "오류", "디버깅", "에러", "실패", "깨졌", "문제", "해결"];
+const STRONG_SYNONYMS: &[&str] = &[
+    "버그", "오류", "디버깅", "에러", "실패", "깨졌", "문제", "해결", "캡처", "스크린샷", "수집",
+];
 
 const STOP: &[&str] = &[
     "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "is", "are", "be",
@@ -1128,6 +1153,68 @@ mod tests {
         let w = build_query("결제 실패").weights;
         assert_eq!(w.get("결제"), Some(&1.0));
         assert!(w.get("payment").copied().unwrap_or(0.0) < 1.0);
+    }
+
+    fn expands(query: &str, token: &str) -> bool {
+        build_query(query)
+            .weights
+            .get(token)
+            .copied()
+            .unwrap_or(0.0)
+            > 0.0
+    }
+
+    #[test]
+    fn korean_theme_words_bridge_to_english() {
+        assert!(expands("다크테마에서 글자가 안 보여요", "dark"));
+        assert!(expands("다크모드 색이 이상해요", "dark"));
+    }
+
+    #[test]
+    fn korean_mobile_words_bridge_to_english() {
+        assert!(expands("폰에서 탭이 씹혀요", "mobile"));
+        assert!(expands("모바일에서 버튼이 잘 안 눌려요", "mobile"));
+    }
+
+    #[test]
+    fn korean_forecast_words_bridge_to_english() {
+        assert!(expands("시계열 수요 예측해줘", "forecast"));
+    }
+
+    #[test]
+    fn korean_capture_words_bridge_to_english() {
+        assert!(expands("화면 캡처 떠줘", "screenshot"));
+        assert!(expands("스크린샷 찍어줘", "screenshot"));
+    }
+
+    #[test]
+    fn korean_churn_words_bridge_to_english() {
+        assert!(expands("구독 취소를 줄이고 싶어", "churn"));
+    }
+
+    #[test]
+    fn korean_literature_words_bridge_to_english() {
+        assert!(expands("체계적 문헌고찰 해줘", "literature"));
+    }
+
+    #[test]
+    fn korean_statistics_words_bridge_to_english() {
+        assert!(expands("정규분포인지 확인해줘", "distribution"));
+    }
+
+    #[test]
+    fn korean_collect_words_bridge_to_english() {
+        assert!(expands("상품 가격을 매일 수집하고 싶어", "scrape"));
+    }
+
+    #[test]
+    fn korean_dark_theme_routes_to_design_skill() {
+        let rows = [fixture(
+            "impeccable",
+            "design, redesign, polish ui: color contrast, dark mode, theme, typography",
+        )];
+        let hits = bm25_rank("다크테마에서 글자가 안 보여요", &rows);
+        assert_eq!(hits.first().map(|h| h.id.as_str()), Some("impeccable"));
     }
 
     #[test]

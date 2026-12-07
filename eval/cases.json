@@ -36,5 +36,13 @@
   { "query": "장기 작업 계획 파일로 관리", "expect": ["planning-with-files"] },
   { "query": "요구사항을 스펙으로 정리", "expect": ["to-spec", "spec-driven-development", "writing-plans"] },
   { "query": "신제품 론칭 계획 짜줘", "expect": ["launch", "marketing-plan"] },
-  { "query": "머지 전에 커밋 여러 개 squash해줘", "expect": ["git-workflow-and-versioning"] }
+  { "query": "머지 전에 커밋 여러 개 squash해줘", "expect": ["git-workflow-and-versioning"] },
+  { "query": "다크테마에서 글자가 안 보여요", "expect": ["impeccable", "ui-styling", "design-system"] },
+  { "query": "폰에서 탭이 씹혀요", "expect": ["mobile-native"] },
+  { "query": "시계열 수요 예측해줘", "expect": ["timesfm-forecasting", "statsmodels"] },
+  { "query": "화면 캡처 떠줘", "expect": ["agent-browser"] },
+  { "query": "구독 취소를 줄이고 싶어", "expect": ["churn-prevention", "onboarding"] },
+  { "query": "체계적 문헌고찰 해줘", "expect": ["literature-review", "paper-lookup", "research-lookup"] },
+  { "query": "정규분포인지 확인해줘", "expect": ["statistical-analysis", "statsmodels"] },
+  { "query": "상품 가격을 매일 수집하고 싶어", "expect": ["agent-browser", "parallel-web"] }
 ]
