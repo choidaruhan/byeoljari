@@ -231,6 +231,10 @@ The original JavaScript implementation is kept under `js/` for reference.
   flag changes the content hash. Updates still work.
 - After `npx skills update -g`, run `byeol hide` again.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ## License
 
 MIT

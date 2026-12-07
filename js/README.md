@@ -2,6 +2,11 @@
 
 > 흩어진 스킬(별)을 이어, 지금 작업에 필요한 별을 찾습니다.
 
+> **Reference only.** The Rust implementation in the repository root is
+> canonical. This JavaScript port is frozen at 0.1.0 and does not include
+> multi-root discovery, `byeol load`, CLI validation, or the newer logging
+> fields.
+
 A local skill router for coding agents. It hides the full skill catalog from the
 prompt, searches it when a task arrives, and lets the model load only the skill
 that actually fits.
