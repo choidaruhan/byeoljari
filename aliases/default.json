@@ -18,6 +18,7 @@
   "shipping-and-launch": ["rollback", "revert release", "bad deploy", "release"],
   "ci-cd-and-automation": ["rollback", "pipeline", "release automation"],
   "code-simplification": ["deduplicate", "repeated component", "simplify"],
+  "git-workflow-and-versioning": ["squash", "rebase", "atomic commits", "commit history", "git history"],
   "graphify": ["codebase map", "dependency graph", "architecture map"],
   "obsidian-cli": ["obsidian plugin", "vault search"],
   "obsidian-bases": ["obsidian table", "bases"],

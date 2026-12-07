@@ -34,5 +34,7 @@
   { "query": "브라우저로 사이트 테스트해줘", "expect": ["agent-browser", "webapp-testing", "browser-testing-with-devtools"] },
   { "query": "웹 스크래핑 자동화", "expect": ["agent-browser", "parallel-web", "exa-search"] },
   { "query": "장기 작업 계획 파일로 관리", "expect": ["planning-with-files"] },
-  { "query": "요구사항을 스펙으로 정리", "expect": ["to-spec", "spec-driven-development", "writing-plans"] }
+  { "query": "요구사항을 스펙으로 정리", "expect": ["to-spec", "spec-driven-development", "writing-plans"] },
+  { "query": "신제품 론칭 계획 짜줘", "expect": ["launch", "marketing-plan"] },
+  { "query": "머지 전에 커밋 여러 개 squash해줘", "expect": ["git-workflow-and-versioning"] }
 ]

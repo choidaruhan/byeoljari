@@ -109,10 +109,10 @@ scripts, and IDs stay intact.
 
 | set | precision@1 | recall@3 | recall@5 |
 | --- | ---: | ---: | ---: |
-| development, 36 (tuned) | 88.9% | 100% | 100% |
-| held-out Korean, 100 | 30% | 40% | 45% |
-| held-out English, 100 | 95% | 100% | 100% |
-| dev English, 50 | 94% | 100% | 100% |
+| development, 38 (tuned) | 86.8% | 100% | 100% |
+| held-out Korean, 100 | 30% | 41% | 46% |
+| held-out English, 100 | 96% | 100% | 100% |
+| dev English, 50 | 96% | 100% | 100% |
 | val English, 50 | 96% | 100% | 100% |
 | fresh blind English, 50 | 50% | 74% | 74% |
 | fresh2 English, 20 — plain | 45% | 70% | 75% |
@@ -120,11 +120,11 @@ scripts, and IDs stay intact.
 | fresh3 English, 20 — plain | 35% | 55% | 65% |
 | fresh3 English, 20 — capability label | 65% | 80% | 90% |
 | held-out Korean, 30 | 43.3% | 56.7% | 56.7% |
-| held-out English, 30 | 96.7% | 100% | 100% |
+| held-out English, 30 | 100% | 100% | 100% |
 
-Measured at v0.3.1 on the maintainer's 380-skill library. Five expected skills
+Measured at v0.3.2 on the maintainer's 380-skill library. Five expected skills
 in the development set are not installed on that machine, which is why its
-precision@1 is 88.9% locally.
+precision@1 is 86.8% locally.
 
 End-to-end selection below was measured at v0.1.1; the v0.2.0 search changes
 have not been re-judged.
@@ -198,7 +198,7 @@ Disable them for an A/B run with `BYEOLJARI_NO_ALIASES=1`.
 ## Development
 
 ```bash
-cargo test                                   # 48 tests
+cargo test                                   # 51 tests
 cargo run -- status                          # discovered roots and counts
 cargo run -- hide --dry-run                  # preview multi-root changes
 cargo run -- find "review jwt" --root ~/.agents/skills

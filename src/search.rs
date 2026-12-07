@@ -73,6 +73,8 @@ const SYNONYMS: &[(&str, &str)] = &[
     ("계획", "plan planning roadmap"),
     ("기획", "plan spec product"),
     ("배포", "deploy deployment release ship"),
+    ("론칭", "launch release go-to-market"),
+    ("런칭", "launch release go-to-market"),
     ("보안", "security audit vulnerability"),
     ("성능", "performance perf optimize speed"),
     ("최적화", "optimize optimization performance"),
@@ -193,7 +195,8 @@ const STRONG_SYNONYMS: &[&str] = &["버그", "오류", "디버깅", "에러", "�
 
 const STOP: &[&str] = &[
     "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "is", "are", "be",
-    "it", "this", "that", "my", "me", "i", "you", "we", "they", "좀", "이", "그", "저", "것",
+    "it", "this", "that", "my", "me", "i", "you", "we", "they", "use", "using", "좀", "이",
+    "그", "저", "것",
     "수", "등", "및", "그리고", "하지만", "하는", "하게", "해서", "으로", "에서", "에게", "부터",
     "까지", "해줘", "해주세요", "알려줘", "보여줘", "만들어줘", "찾아줘", "도와줘", "어때", "어떤",
     "어떻게",
@@ -1275,6 +1278,28 @@ mod tests {
         let q = build_query("만들어줘");
         assert!(q.weights.contains_key("create"));
         assert!(q.units.is_empty());
+    }
+
+    #[test]
+    fn generic_use_is_a_stopword() {
+        let q = build_query("use docker").weights;
+        assert!(!q.contains_key("use"));
+        assert!(q.contains_key("docker"));
+    }
+
+    #[test]
+    fn korean_launch_synonym_maps_to_launch() {
+        let q = build_query("론칭 계획").weights;
+        assert!(q.contains_key("launch"));
+    }
+
+    #[test]
+    fn git_workflow_aliases_cover_squash() {
+        let aliases = load_aliases();
+        assert!(aliases
+            .get("git-workflow-and-versioning")
+            .map(|list| list.iter().any(|a| a.contains("squash")))
+            .unwrap_or(false));
     }
 
     fn temp_root(tag: &str) -> PathBuf {
