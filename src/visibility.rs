@@ -260,11 +260,16 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_root() -> PathBuf {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!("byeoljari-rs-{}-{n}", std::process::id()));
+        let k = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "byeoljari-rs-{}-{n}-{k}",
+            std::process::id()
+        ));
         fs::create_dir_all(&root).unwrap();
         root
     }
