@@ -23,16 +23,16 @@ updated: 2026-12-08
 ### Universal contract
 
 1. **Core I/O는 host-agnostic JSON.** `byeol hook`은 stdin JSON을 받고 text/JSON을 출력한다. 특정 Agent의 설정 형식을 모른다.
-2. **Adapter는 thin shim.** OpenCode/Claude/기타 host-specific 로직은 adapter에만 둔다. Core에 host 분기를 넣지 않는다.
+2. **Adapter는 thin shim.** host-specific 로직은 adapter에만 둔다. Core에 host 분기를 넣지 않는다.
 3. **추천은 해석 가능해야 한다.** 모든 추천에 `id`, `name`, 1줄 설명, `path`, `byeol load <id>`를 포함한다. 어떤 Agent든 파일/셸 접근이 있으면 로드할 수 있어야 한다.
 4. **Universal ≠ uniform automation.** Hook이 있는 Agent는 Level A(자동 주입), MCP/Tool만 있으면 Level B(모델 호출), 둘 다 없으면 Level C(CLI 보조)로 정직하게 저하한다.
-5. **첫 adapter는 OpenCode, 다음은 Claude Code.** 나머지는 같은 계약 위에 추가한다.
+5. **M0는 OpenCode만 지원한다.** 다른 host adapter는 필요할 때 같은 계약 위에 추가한다.
 
 ## 2. 기술 규칙
 
 1. **Rust core.** 검색·랭킹·CLI·gate는 Rust. 호스트가 요구하는 adapter만 얇은 JS/셸로 둔다.
    - OpenCode native hook은 JS/TS 플러그인이 필요하다. 이 예외는 `<100줄`의 stateless shim으로 제한한다.
-   - Claude Code는 shell hook. TypeScript 런타임을 새로 만들지 않는다.
+   - 간단한 host는 shell hook으로 연결한다. TypeScript 런타임을 새로 만들지 않는다.
 2. **의존성 최소화.** 새 런타임 의존성은 결정 로그에 이유를 남기고 추가한다. 현재 `serde`, `serde_json`만.
 3. **테스트.** `cargo test`는 항상 green. 동작 변경은 테스트를 동반한다.
 4. **clippy.** 수정한 파일에서 새 경고를 추가하지 않는다. 기존 16건은 별도 정리 과제다.

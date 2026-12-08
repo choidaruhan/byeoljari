@@ -35,7 +35,7 @@ relevant metadata is injected. The longer-term direction is a
 | Tests | 75 passing |
 | M0 Task 1–3 | Implemented (Hit features, `byeol hook`, gate eval) |
 | M0 Task 4 | Done (OpenCode hook verified 2026-12-08) |
-| M0 Task 5 | Not started (Claude Code adapter, load metrics) |
+| M0 Task 5 | Not started (load/adoption metrics; Claude adapter deferred) |
 
 Current routing baseline:
 

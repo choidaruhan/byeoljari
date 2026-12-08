@@ -20,7 +20,7 @@ candidates at prompt time. The user does not need to know which skills exist.
 | 2. `byeol hook` + gate | Done | [Task 2](task-2-hook-gate.md) |
 | 3. Gate evaluation | Done | [Task 3](task-3-gate-eval.md) |
 | 4. OpenCode adapter | Done (verified) | [Task 4](task-4-opencode-adapter.md) |
-| 5. Claude adapter + metrics | Not started | [Task 5](task-5-claude-logs.md) |
+| 5. Load/adoption metrics | Not started | [Task 5](task-5-load-metrics.md) |
 
 The V2 OpenCode hook (`session.hook("prompt")` + `instructions.entry`) was
 verified on OpenCode 2.4.5. The full adapter is installed and waiting for a
@@ -32,8 +32,7 @@ real-session confirmation.
 
 - `byeol hook`: stdin JSON → relevance gate → metadata block or empty output
 - `eval/no-skill`, `eval/real-positive`, `eval/real-negative`
-- OpenCode adapter (first target)
-- Claude Code `UserPromptSubmit` adapter (second target)
+- OpenCode adapter (only host in M0)
 - Hook/load logs and minimal metrics
 
 ### Excluded
@@ -43,6 +42,7 @@ real-session confirmation.
 - MCP, Tool, Plugin, multi-skill composition
 - Auto-load (the model decides)
 - Security scanner (M5)
+- Claude Code adapter (deferred by user decision)
 
 ## Success Criteria
 
@@ -83,12 +83,11 @@ real-session confirmation.
 | `src/main.rs` | `byeol hook`, `eval --gate`, JSON output |
 | `eval/no-skill.json` | 100 hard negatives |
 | `adapters/opencode/byeol-skills.js` | OpenCode V2 adapter |
-| `adapters/claude/` | Claude Code hook (pending) |
 | `docs/architecture/overview.md` | Architecture update |
 
 ## Decisions (2026-12-08)
 
-- OpenCode is the first adapter; Claude Code is second. Core stays
+- OpenCode is the only M0 adapter; other hosts are added on demand. Core stays
   host-agnostic.
 - Recommendation payload includes `path` and `byeol load <id>` so any agent can
   resolve a hidden skill.
@@ -102,7 +101,7 @@ real-session confirmation.
 
 ## Completion
 
-When Tasks 4–5 are done:
+When Task 5 is done:
 
 1. Update [Architecture overview](../../architecture/overview.md) with the hook
    and adapter.

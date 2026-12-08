@@ -22,7 +22,7 @@ updated: 2026-12-08
 
 | 단계 | 목표 | 기간(추정) | 핵심 산출물 |
 |---|---|---|---|
-| **M0** | 로컬 Invisible Router | 1~2주 | `byeol hook`, relevance gate, OpenCode/Claude 어댑터 |
+| **M0** | 로컬 Invisible Router | 1~2주 | `byeol hook`, relevance gate, OpenCode 어댑터 |
 | **M1** | Local Catalog + provenance | 2~3주 | 로컬 메타데이터, trust, 검색 API |
 | **M2** | Background remote sync | 1~2개월 | GitHub/skills.sh 동기화, 캐시, **자동 설치 없음** |
 | **M3** | Adapter framework + MCP fallback | 1~2개월 | Agent support matrix, Tool/MCP 모드 |
@@ -36,17 +36,17 @@ updated: 2026-12-08
 
 **목표:** `.agents/skills`에 스킬을 두면, 관련 있는 작업에서만 상위 1~3개를 자동 주입한다. 사용자는 스킬을 몰라도 된다.
 
-**첫 adapter는 OpenCode, 두 번째는 Claude Code.** Core는 host-agnostic이며, 같은 계약 위에 adapter를 추가한다.
+**M0는 OpenCode만 지원한다.** Core는 host-agnostic이며, 다른 host adapter는 필요할 때 같은 계약 위에 추가한다.
 
 **포함:**
 - `byeol hook`: stdin JSON → relevance gate → 컨텍스트 블록 또는 빈 출력
 - `eval/no-skill.json`: "안녕?", "고마워" 같은 부정 케이스
-- OpenCode V2 어댑터 (첫 타깃): `session.hook("prompt")` + `instructions.entry`
-- Claude Code 어댑터 (두 번째, 같은 계약): `UserPromptSubmit`
+- OpenCode V2 어댑터 (M0 유일): `session.hook("prompt")` + `instructions.entry`
 - 주입/로드 로그
 
 **제외:**
 - 원격 검색, 자동 설치, SQLite, daemon, MCP, 다중 Skill 조합, 자동 로드
+- Claude Code adapter (deferred)
 
 **Exit criteria:**
 - `no-skill` 오탐률 < 5% (현재 0/100)
@@ -54,7 +54,7 @@ updated: 2026-12-08
 - load-after-inject > 60% (M0 후반)
 - hook p95 < 100ms (380 스킬)
 - 기존 `cases`/`heldout` 회귀 없음
-- OpenCode/Claude에서 사용자가 스킬을 몰라도 작업 가능
+- OpenCode에서 사용자가 스킬을 몰라도 작업 가능
 
 상세: [`M0 Invisible Router`](../plans/m0-invisible-router/README.md)
 

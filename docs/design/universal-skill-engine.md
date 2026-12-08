@@ -122,6 +122,8 @@ User prompt
 
 **감지 ≠ 가로채기.** Agent가 설치되어 있다는 사실만으로 자동 주입이 불가능하다. Hook/미들웨어/wrapper가 없으면 "명시적 도구 모드"로 degrade한다.
 
+**M0 implements OpenCode only.** The other rows are future adapter targets, not current commitments.
+
 ## 7. Discovery
 
 - **Local-first**: `.agents/skills` + 기존 catalog.
@@ -167,7 +169,7 @@ Hard filter가 score보다 먼저다. **보안 정책 위반은 점수로 상쇄
 | Core search/rank/CLI | **Rust (기존 `byeol`)** |
 | Hook/gate | Rust |
 | OpenCode adapter | JS shim (<100줄) |
-| Claude adapter | shell |
+| Other host adapters | shell/JS as required |
 | Catalog | JSON/JSONL → SQLite FTS5 |
 | Vector | lexical 한계 확인 후 |
 | Daemon/API | 두 번째 소비자가 생길 때 |

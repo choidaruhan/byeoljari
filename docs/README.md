@@ -59,7 +59,7 @@ this page is the documentation map.
   - [Task 2: hook and relevance gate](plans/m0-invisible-router/task-2-hook-gate.md)
   - [Task 3: gate evaluation](plans/m0-invisible-router/task-3-gate-eval.md)
   - [Task 4: OpenCode adapter](plans/m0-invisible-router/task-4-opencode-adapter.md)
-  - [Task 5: Claude adapter and metrics](plans/m0-invisible-router/task-5-claude-logs.md)
+  - [Task 5: Load and adoption metrics](plans/m0-invisible-router/task-5-load-metrics.md)
 
 ## Design
 
