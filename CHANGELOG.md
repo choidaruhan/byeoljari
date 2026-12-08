@@ -4,6 +4,46 @@ All notable changes to this project. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project uses `0.x`
 versions until the CLI stabilizes.
 
+## [0.4.0] - 2026-12-08
+
+The tool is now an English-only skill search CLI. Everything that changed which
+skills a host advertises is gone: that is the host's setting to own.
+
+### Added
+
+- `byeol recommend "<task>"` prints JSON with `recommended`, `missing`, and
+  `needs_clarification`, so an agent can see what the catalog does not cover and
+  when the top two candidates are too close to choose.
+- `byeol status` reports per-root counts, skills that hide themselves, and
+  duplicate IDs.
+- `eval/real-en-40`: 40 labelled queries taken from the real query log.
+
+### Changed
+
+- `find` and `recommend` reject non-English queries with exit 2 and a one-line
+  instruction to translate first. The skill catalog is English, so a Korean
+  prompt could only produce a bad match.
+- Generic marketing words (`best`, `practices`, `guide`, ...) no longer score.
+  `research: documentation framework comparison best practices` used to rank
+  `vercel-react-best-practices` first.
+- A one-word query can no longer be reported as a strong match.
+- `stats --json` drops `hooks` and `loads.afterHook` / `loads.inTop5`; they
+  measured a path that no longer exists. `loads.jsonl` records `{ts, id}`.
+- `byeol eval` defaults to `dev-en`; the `--heldout` flag is gone.
+
+### Removed
+
+- **`byeol hide` / `byeol show`.** Editing 381 `SKILL.md` files to add a
+  frontmatter flag is not this tool's job. Use the host's skill permissions
+  instead (`{"action":"skill","resource":"*","effect":"deny"}` in OpenCode).
+  Existing markers were removed with `byeol show` before the command was
+  deleted.
+- **`byeol hook`** and the OpenCode JS adapter. A hook fires on the raw user
+  prompt, which is not English, so it cannot work against an English-only
+  engine.
+- Korean tokenization, the KO→EN synonym table, and Korean coverage handling.
+- Korean eval sets, archived under `eval/archive/`.
+
 ## [0.3.2] - 2026-12-07
 
 ### Added

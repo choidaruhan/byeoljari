@@ -24,7 +24,7 @@ byeoljari/
 ├── src/
 │   ├── main.rs        CLI, 명령 디스패치, 로깅, stats
 │   ├── search.rs      발견·토크나이즈·동의어·스코어링 (핵심)
-│   ├── visibility.rs  hide/show/status (frontmatter 편집)
+│   ├── visibility.rs  status (루트별 개수, self-hidden, 중복 ID)
 │   └── eval.rs        precision@1 / recall@3/@5
 ├── eval/              12개 평가 세트 (630 케이스)
 ├── aliases/default.json
@@ -115,8 +115,8 @@ coverage     = 0.55 + 0.45 × (매칭된 unit / 전체 unit)
 disable-model-invocation: true  # byeoljari
 ```
 
-- `hide`: 코어가 아닌 모든 정의(중복 ID 포함)에 플래그 추가
-- `show`: `# byeoljari` 마커가 붙은 줄만 제거 → 원본 복원
+- `status`: 루트별 스킬 수, 자체적으로 숨긴 스킬 수, 중복 ID
+- 스킬 파일은 수정하지 않는다. 카탈로그 노출 여부는 호스트 설정이 소유한다.
 - `# skill-router` 레거시 마커 자동 마이그레이션
 - 닫는 `---`는 정확히 `---`인 줄만 인정
 - 심볼릭 링크는 쓰기 직전 재검사 후 스킵
@@ -130,7 +130,7 @@ disable-model-invocation: true  # byeoljari
 |---|---|
 | `find` | 검색 + JSONL 로그 |
 | `load` | 본문 + base dir + 지원 파일 목록 |
-| `hide`/`show` | 카탈로그 숨김/복원 (`--dry-run`) |
+| `status` | 루트/중복/self-hidden 진단 |
 | `status` | 유효 스킬·중복·미관리 소스 |
 | `eval` | 12개 세트, 도메인별 breakdown, `--verbose`/`--json` |
 | `stats` | 쿼리 로그 집계 (zero rate, top1 score, miss 그룹) |
@@ -186,7 +186,7 @@ CLI 파서는 직접 구현했다. `validate_args`가 허용 옵션/값 필요 �
 | 하려는 일 | 보는 곳 |
 |---|---|
 | 검색 품질 | `search.rs`의 `build_query` → `bm25_rank` |
-| 스킬 숨김/복원 | `visibility.rs`의 `hide`/`unhide`/`plan`/`apply` |
+| 카탈로그 상태 | `visibility.rs`의 `status` |
 | CLI 명령 추가 | `main.rs`의 `main` match + `validate_args` |
 | 평가 세트 추가 | `main.rs`의 `EVAL_SETS`/`eval_text` + `eval/` |
 | 자동 추천 (M0) | `../plans/m0-invisible-router/README.md` |

@@ -5,9 +5,10 @@
 [![crates.io](https://img.shields.io/crates/v/byeoljari.svg)](https://crates.io/crates/byeoljari)
 [![ci](https://github.com/choidaruhan/byeoljari/actions/workflows/ci.yml/badge.svg)](https://github.com/choidaruhan/byeoljari/actions/workflows/ci.yml)
 
-A local skill router for coding agents, written in Rust. It hides the full skill
-catalog from the prompt, searches it when a task arrives, and lets the model
-load only the skill that actually fits.
+A local skill search engine for coding agents, written in Rust. It indexes
+every installed skill, finds the few that fit a task, and lets the model load
+only those. Turning the host's always-on catalog off is a host setting, not
+this tool's job.
 
 - **99% fewer always-on tokens.** 380 skill descriptions ≈ 40,200 tokens → 6 core skills ≈ 780.
 - **~20 ms per search.** Native binary, no model, no network.
@@ -40,7 +41,7 @@ is not on your `PATH`, install into a directory that is:
 Later sources win when two sources define the same skill ID. Root-level `*.md`
 files and nested `SKILL.md` files (up to six directories deep) are both valid.
 Hidden directories, `node_modules`, and symlinked skill directories are skipped
-so `byeol hide` never edits a link target.
+so `byeol` never reads through a link.
 
 Override discovery with a path list in `BYEOLJARI_SKILLS` or repeatable
 `--root <path>` flags. `byeol status` prints every source it found.
@@ -52,9 +53,6 @@ byeol find "refactor 300 line function split simplify" --limit 5
 byeol load security-audit      # print the chosen skill body + base dir + files
 byeol recommend "review jwt validation logic"   # candidates + gaps, machine-readable
 byeol find "review jwt" --root ~/team-skills   # extra or override roots
-byeol hide --dry-run   # preview every file that would change
-byeol hide             # hide all but the core skills, in every root
-byeol show             # restore the full catalog
 byeol status           # effective skills, per-root counts, duplicates
 byeol eval --set heldout-en   # routing quality
 byeol stats                   # local query log summary
@@ -98,15 +96,23 @@ user task
 | Module | Role |
 | --- | --- |
 | `src/search.rs` | root discovery, tokenizer, IDF scoring, ranking |
-| `src/visibility.rs` | multi-root hide/restore, symlink safety, legacy migration |
+| `src/visibility.rs` | catalog status: roots, self-hidden counts, duplicates |
 | `src/recommend.rs` | `recommend` JSON: candidates, gaps, ambiguity |
 | `src/eval.rs` | precision@1 / recall@3 / recall@5 |
 | `src/main.rs` | CLI |
 
-`byeol hide` adds `disable-model-invocation: true  # byeoljari` to every
-definition of a non-core skill in every discovered root. Symlinked `SKILL.md`
-files are reported and skipped. Only the advertised list changes; files,
-scripts, and IDs stay intact.
+## Turning the catalog off
+
+This tool does not edit `SKILL.md` files. If the host advertises every installed
+skill in its prompt, turn that off in the host:
+
+```jsonc
+// opencode.jsonc
+{ "permissions": [{ "action": "skill", "resource": "*", "effect": "deny" }] }
+```
+
+Hosts without such a setting can still use `byeol find` / `byeol load`; the
+catalog stays in their prompt and this tool cannot change that.
 
 ## Quality
 
@@ -198,7 +204,6 @@ Disable them for an A/B run with `BYEOLJARI_NO_ALIASES=1`.
 ```bash
 cargo test                                   # 64 tests
 cargo run -- status                          # discovered roots and counts
-cargo run -- hide --dry-run                  # preview multi-root changes
 cargo run -- find "review jwt" --root ~/.agents/skills
 cargo run -- load security-audit             # full skill body + supporting files
 cargo run -- eval                            # dev-en
@@ -221,11 +226,8 @@ The original JavaScript implementation is kept under `js/` for reference.
   ambiguity; the model's judgment covers most of it.
 - Explicit `skills` arrays in `opencode.json` and HTTP skill catalogs are not
   discovered automatically. Pass them with `--root` or `BYEOLJARI_SKILLS`.
-- Symlinked skill directories are skipped so `byeol hide` never edits a link
-  target. Point `--root` at the real directory if needed.
 - `npx skills check` reports hidden skills as "modified" because the frontmatter
   flag changes the content hash. Updates still work.
-- After `npx skills update -g`, run `byeol hide` again.
 
 ## Documentation
 

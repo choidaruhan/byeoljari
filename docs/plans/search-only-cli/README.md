@@ -7,6 +7,10 @@ updated: 2026-12-08
 
 # S1 — Search-only CLI
 
+> **Later:** `hide`/`show` were deleted in 0.4.0. Catalog visibility belongs to
+> the host's permission setting. The safety work in §4 no longer exists; it is
+> kept here as a record of what was built and why it was dropped.
+
 ## Intent
 
 제품을 **`hide` + `find` + `recommend` + `load` CLI**로 좁힌다. 프롬프트 훅을 통한

@@ -31,8 +31,6 @@ fn main() -> ExitCode {
         "find" | "f" => run_find(rest),
         "recommend" | "r" => run_recommend(rest),
         "load" | "l" => run_load(rest),
-        "hide" => run_hide(rest),
-        "show" | "off" => run_show(rest),
         "status" => run_status(rest),
         "eval" => run_eval(rest),
         "stats" => run_stats(rest),
@@ -61,9 +59,7 @@ usage:
   byeol find \"<task>\" [--limit 5] [--json] [--all] [--root <path>]...
   byeol recommend \"<task>\" [--limit 5] [--root <path>]...
   byeol load <id> [--json] [--root <path>]...
-  byeol hide [--core \"a,b,c\"] [--dry-run] [--root <path>]...
-  byeol show [--dry-run] [--root <path>]...
-  byeol status [--core \"a,b,c\"] [--root <path>]...
+  byeol status [--root <path>]...
   byeol eval [--verbose] [--json] [--set <name>] [--root <path>]...
   byeol stats [--json]
   byeol version
@@ -98,10 +94,6 @@ fn roots_from(args: &[String]) -> Vec<PathBuf> {
     } else {
         roots
     }
-}
-
-fn has_flag(args: &[String], flag: &str) -> bool {
-    args.iter().any(|a| a == flag)
 }
 
 fn validate_args(
@@ -140,18 +132,6 @@ fn limit_from(args: &[String]) -> Result<usize, String> {
                 "invalid --limit \"{value}\" (expected a positive integer)"
             )),
         },
-    }
-}
-
-fn core_from(args: &[String]) -> Vec<String> {
-    match value_of(args, "--core") {
-        Some(list) => list
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .collect(),
-        None => visibility::DEFAULT_CORE.iter().map(|s| s.to_string()).collect(),
     }
 }
 
@@ -376,148 +356,13 @@ fn run_load(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn report_apply(result: &visibility::ApplyResult) {
-    if !result.skipped_symlinks.is_empty() {
-        eprintln!(
-            "skipped {} symlinked skill file(s):",
-            result.skipped_symlinks.len()
-        );
-        for p in &result.skipped_symlinks {
-            eprintln!("  {}", p.display());
-        }
-    }
-    if !result.errors.is_empty() {
-        eprintln!("{} write error(s):", result.errors.len());
-        for e in &result.errors {
-            eprintln!("  {e}");
-        }
-    }
-}
-
-fn run_hide(args: &[String]) -> ExitCode {
-    if let Err(e) = validate_args(
-        args,
-        &["--core", "--dry-run", "--root"],
-        &["--core", "--root"],
-        false,
-    ) {
-        eprintln!("byeol hide: {e}");
-        return ExitCode::from(2);
-    }
-    let core = core_from(args);
-    let refs: Vec<&str> = core.iter().map(String::as_str).collect();
-    let roots = roots_from(args);
-    if roots.is_empty() {
-        eprintln!("byeol hide: no skill roots found.");
-        return ExitCode::from(1);
-    }
-
-    if has_flag(args, "--dry-run") {
-        let changes = visibility::plan(&roots, false, &refs);
-        let pending: Vec<_> = changes.iter().filter(|c| c.changed()).collect();
-        println!(
-            "dry run: would hide {} of {} definition(s) across {} root(s).",
-            pending.len(),
-            changes.len(),
-            roots.len()
-        );
-        let mut per_root: Vec<(PathBuf, usize, bool)> =
-            roots.iter().map(|r| (r.clone(), 0, false)).collect();
-        for c in &pending {
-            if let Some(slot) = per_root
-                .iter_mut()
-                .find(|(root, _, _)| c.file.starts_with(root))
-            {
-                slot.1 += 1;
-                if visibility::git_root_of(&c.file).is_some() {
-                    slot.2 = true;
-                }
-            }
-        }
-        for (root, count, in_git) in &per_root {
-            let note = if *in_git {
-                "  (git repo — will show as modified)"
-            } else {
-                ""
-            };
-            println!("  {:<60} {:>5}{}", root.display(), count, note);
-        }
-        for c in pending.iter().take(20) {
-            println!("  {}  {}", c.id, c.file.display());
-        }
-        if pending.len() > 20 {
-            println!("  ... {} more", pending.len() - 20);
-        }
-        return ExitCode::SUCCESS;
-    }
-
-    let result = visibility::apply(&roots, false, &refs);
-    println!(
-        "hidden {} of {} definition(s) across {} root(s).",
-        result.changed,
-        result.total,
-        result.roots.len()
-    );
-    println!("visible core: {}", result.core.join(", "));
-    report_apply(&result);
-    if result.errors.is_empty() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::from(1)
-    }
-}
-
-fn run_show(args: &[String]) -> ExitCode {
-    if let Err(e) = validate_args(args, &["--dry-run", "--root"], &["--root"], false) {
-        eprintln!("byeol show: {e}");
-        return ExitCode::from(2);
-    }
-    let roots = roots_from(args);
-    if roots.is_empty() {
-        eprintln!("byeol show: no skill roots found.");
-        return ExitCode::from(1);
-    }
-
-    if has_flag(args, "--dry-run") {
-        let changes = visibility::plan(&roots, true, &[]);
-        let pending: Vec<_> = changes.iter().filter(|c| c.changed()).collect();
-        println!(
-            "dry run: would restore {} of {} definition(s) across {} root(s).",
-            pending.len(),
-            changes.len(),
-            roots.len()
-        );
-        for c in pending.iter().take(20) {
-            println!("  {}  {}", c.id, c.file.display());
-        }
-        if pending.len() > 20 {
-            println!("  ... {} more", pending.len() - 20);
-        }
-        return ExitCode::SUCCESS;
-    }
-
-    let result = visibility::apply(&roots, true, &[]);
-    println!(
-        "restored {} of {} definition(s). The full catalog is advertised again.",
-        result.changed, result.total
-    );
-    report_apply(&result);
-    if result.errors.is_empty() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::from(1)
-    }
-}
-
-/// Skill sources byeol does not manage. `status` lists them so it is clear
-/// that the catalog is smaller than everything on disk. Never searched or
-/// hidden: these paths are left untouched.
 const UNMANAGED_SOURCES: &[(&str, bool)] = &[
-    (".cache/opencode/npm", true),
     (".hermes/skills", false),
     (".claude/plugins", false),
+    (".cache/opencode/npm", true),
 ];
 
+#[derive(Debug, PartialEq)]
 struct UnmanagedSource {
     count: usize,
     path: PathBuf,
@@ -552,29 +397,19 @@ fn unmanaged_sources(home: &Path, roots: &[PathBuf]) -> Vec<UnmanagedSource> {
 }
 
 fn run_status(args: &[String]) -> ExitCode {
-    if let Err(e) = validate_args(args, &["--core", "--root"], &["--core", "--root"], false) {
+    if let Err(e) = validate_args(args, &["--root"], &["--root"], false) {
         eprintln!("byeol status: {e}");
         return ExitCode::from(2);
     }
-    let core = core_from(args);
-    let refs: Vec<&str> = core.iter().map(String::as_str).collect();
     let roots = roots_from(args);
     if roots.is_empty() {
         eprintln!("byeol status: no skill roots found.");
         return ExitCode::from(1);
     }
-    let s = visibility::status(&roots, &refs);
+    let s = visibility::status(&roots);
     println!("skills: {} effective ({} definitions)", s.total, s.definitions);
-    println!("hidden by byeoljari: {}", s.hidden_by_router);
-    println!("hidden by the skill itself: {}", s.native_hidden);
-    println!("core (visible): {}", s.core.join(", "));
+    println!("hidden by the skill itself: {}", s.self_hidden);
     println!("visible now: {}", s.visible);
-    if !s.leaked.is_empty() {
-        println!(
-            "not hidden (drift): {}  (run `byeol hide`)",
-            s.leaked.len()
-        );
-    }
     println!("roots:");
     for r in &s.roots {
         println!("  {:<4} {}", r.skills, r.path.display());

@@ -42,16 +42,11 @@ byeol status
 ## Skill Library
 
 Skills are discovered from the OpenCode-compatible roots, primarily
-`~/.agents/skills`. To hide non-core skills after installing or updating:
+`~/.agents/skills`. The host decides which of them appear in the prompt; see
+"Turning the catalog off" in the README for the OpenCode setting.
 
-```bash
-byeol hide --dry-run
-byeol hide
-byeol status
-```
-
-`byeol hide` edits `SKILL.md` frontmatter. Symlinked skill files are skipped by
-design.
+`byeol status` reports how many skills each root contributes, which skills hide
+themselves, and any duplicate IDs.
 
 ## Evaluation
 
@@ -66,7 +61,7 @@ See [Testing](testing.md) for the set list and current numbers.
 
 | Symptom | Check |
 |---|---|
-| Too many visible skills | Run `byeol hide`, then `byeol status` |
+| Too many visible skills | Check the host's skill permissions, then `byeol status` |
 
 ## Related Documents
 

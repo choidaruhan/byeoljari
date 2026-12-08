@@ -13,7 +13,7 @@ updated: 2026-12-08
 cargo test
 ```
 
-Tests cover search tokenization and ranking, visibility/hide behavior, CLI
+Tests cover search tokenization and ranking, catalog status, CLI
 argument validation and eval loading.
 
 ## Eval Sets
