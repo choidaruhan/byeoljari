@@ -18,7 +18,8 @@ this tool's job.
 ## Install
 
 ```bash
-cargo install byeoljari
+brew install choidaruhan/byeoljari/byeoljari   # macOS arm64, Linux x86_64
+cargo install byeoljari                        # any platform with a Rust toolchain
 byeol status
 ```
 
