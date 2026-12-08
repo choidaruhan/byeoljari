@@ -10,6 +10,8 @@ updated: 2026-12-08
 | Plan | Status | Scope |
 |---|---|---|
 | [M0 — Invisible Router](m0-invisible-router/README.md) | Approved, implemented (OpenCode) | Prompt-time local recommendation |
+| [S1 — Search-only CLI](search-only-cli/README.md) | Draft | CLI-only product, adapter removal, `hide` safety |
+| [S2 — English-only search quality](english-only-search/README.md) | Draft | Non-English rejection, Korean removal, ranking fixes |
 | [Retrieval quality v1](../archive/2026-12-08-retrieval-quality-v1.md) | Deprecated draft | Search quality and feedback loop; superseded for current work |
 
 ## Conventions
