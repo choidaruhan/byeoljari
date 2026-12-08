@@ -32,10 +32,10 @@ relevant metadata is injected. The longer-term direction is a
 | Version | `byeol` v0.3.2 |
 | Language | Rust 2024; `serde`, `serde_json` only |
 | Skill library | 380 skills in `~/.agents/skills` |
-| Tests | 75 passing |
+| Tests | 79 passing |
 | M0 Task 1–3 | Implemented (Hit features, `byeol hook`, gate eval) |
 | M0 Task 4 | Done (OpenCode hook verified 2026-12-08) |
-| M0 Task 5 | Not started (load/adoption metrics; Claude adapter deferred) |
+| M0 Task 5 | Done (load/adoption metrics; Claude adapter deferred) |
 
 Current routing baseline:
 

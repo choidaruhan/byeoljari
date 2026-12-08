@@ -5,7 +5,9 @@ mod hook;
 mod search;
 mod visibility;
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -304,6 +306,8 @@ fn run_load(args: &[String]) -> ExitCode {
         }
     };
 
+    log_load(&loaded.id);
+
     if args.iter().any(|a| a == "--json") {
         let payload = json!({
             "id": loaded.id,
@@ -370,6 +374,7 @@ fn run_hook(args: &[String]) -> ExitCode {
 
     let roots = roots_from(args);
     let decision = hook::evaluate(&input, &roots);
+    log_hook(&input, &decision);
 
     if has_flag(args, "--json") {
         println!("{}", serde_json::to_string_pretty(&decision).unwrap());
@@ -794,6 +799,185 @@ fn log_query(query: &str, hits: &[search::Hit]) {
     }
 }
 
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn query_hash(query: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    query.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+fn hook_entry(input: &hook::HookInput, decision: &hook::Decision, ts: u64) -> serde_json::Value {
+    let top5: Vec<String> = decision
+        .candidates
+        .iter()
+        .take(5)
+        .map(|c| c.id.clone())
+        .collect();
+    let scores: Vec<f64> = decision
+        .candidates
+        .iter()
+        .take(5)
+        .map(|c| round_score(c.score))
+        .collect();
+    let mut entry = json!({
+        "ts": ts,
+        "agent": input.agent,
+        "session_id": input.session_id,
+        "query_hash": query_hash(&input.prompt),
+        "query_len": input.prompt.chars().count(),
+        "inject": decision.inject,
+        "reason": decision.reason,
+        "top5": top5,
+        "scores": scores,
+        "coverage": round_score(decision.top1_coverage),
+    });
+    if std::env::var("BYEOLJARI_LOG_PROMPT").is_ok() {
+        entry["query"] = json!(input.prompt);
+    }
+    entry
+}
+
+fn log_hook(input: &hook::HookInput, decision: &hook::Decision) {
+    if std::env::var("BYEOLJARI_NO_LOG").is_ok() {
+        return;
+    }
+    let dir = data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let ts = now_secs();
+    let entry = hook_entry(input, decision, ts);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("hook.jsonl"))
+    {
+        use std::io::Write;
+        let _ = writeln!(file, "{entry}");
+    }
+
+    let top5: Vec<String> = decision
+        .candidates
+        .iter()
+        .take(5)
+        .map(|c| c.id.clone())
+        .collect();
+    let last = json!({
+        "ts": ts,
+        "session_id": input.session_id,
+        "top5": top5,
+    });
+    let _ = std::fs::write(
+        dir.join("last_hook.json"),
+        serde_json::to_string(&last).unwrap_or_default(),
+    );
+}
+
+fn load_entry(id: &str, ts: u64, last: Option<&serde_json::Value>) -> serde_json::Value {
+    let after_hook = last
+        .and_then(|v| v.get("ts").and_then(|t| t.as_u64()))
+        .map(|t| ts.saturating_sub(t) <= 600)
+        .unwrap_or(false);
+    let in_top5 = after_hook
+        && last
+            .and_then(|v| v.get("top5").and_then(|t| t.as_array()))
+            .map(|ids| ids.iter().any(|v| v.as_str() == Some(id)))
+            .unwrap_or(false);
+    let session_id = last.and_then(|v| v.get("session_id").cloned());
+    json!({
+        "ts": ts,
+        "id": id,
+        "in_top5": in_top5,
+        "after_hook": after_hook,
+        "session_id": session_id,
+    })
+}
+
+fn log_load(id: &str) {
+    if std::env::var("BYEOLJARI_NO_LOG").is_ok() {
+        return;
+    }
+    let dir = data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let last = std::fs::read_to_string(dir.join("last_hook.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok());
+    let entry = load_entry(id, now_secs(), last.as_ref());
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("loads.jsonl"))
+    {
+        use std::io::Write;
+        let _ = writeln!(file, "{entry}");
+    }
+}
+
+fn read_jsonl(path: &Path) -> Vec<serde_json::Value> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
+}
+
+#[derive(Debug, PartialEq)]
+struct HookSummary {
+    total: usize,
+    injected: usize,
+    reasons: Vec<(String, usize)>,
+}
+
+fn summarize_hooks(rows: &[serde_json::Value]) -> HookSummary {
+    let mut reasons: HashMap<String, usize> = HashMap::new();
+    let mut injected = 0;
+    for row in rows {
+        if row.get("inject").and_then(|v| v.as_bool()) == Some(true) {
+            injected += 1;
+        }
+        let reason = row
+            .get("reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or("none");
+        *reasons.entry(reason.to_string()).or_default() += 1;
+    }
+    let mut reasons: Vec<(String, usize)> = reasons.into_iter().collect();
+    reasons.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    HookSummary {
+        total: rows.len(),
+        injected,
+        reasons,
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct LoadSummary {
+    total: usize,
+    after_hook: usize,
+    in_top5: usize,
+}
+
+fn summarize_loads(rows: &[serde_json::Value]) -> LoadSummary {
+    let mut after_hook = 0;
+    let mut in_top5 = 0;
+    for row in rows {
+        if row.get("after_hook").and_then(|v| v.as_bool()) == Some(true) {
+            after_hook += 1;
+        }
+        if row.get("in_top5").and_then(|v| v.as_bool()) == Some(true) {
+            in_top5 += 1;
+        }
+    }
+    LoadSummary {
+        total: rows.len(),
+        after_hook,
+        in_top5,
+    }
+}
+
 #[derive(Debug, PartialEq)]
 struct StatsSummary {
     queries: usize,
@@ -864,6 +1048,13 @@ fn run_stats(args: &[String]) -> ExitCode {
         .collect();
 
     let s = summarize(&rows);
+    let hooks = summarize_hooks(&read_jsonl(&data_dir().join("hook.jsonl")));
+    let loads = summarize_loads(&read_jsonl(&data_dir().join("loads.jsonl")));
+    let hook_rate = if hooks.total == 0 {
+        0.0
+    } else {
+        hooks.injected as f64 / hooks.total as f64 * 100.0
+    };
     let zero_rate = if rows.is_empty() {
         0.0
     } else {
@@ -884,6 +1075,19 @@ fn run_stats(args: &[String]) -> ExitCode {
             "misses": s.misses.iter().take(20)
                 .map(|(query, n)| json!({"query": query, "count": n}))
                 .collect::<Vec<_>>(),
+            "hooks": {
+                "total": hooks.total,
+                "injected": hooks.injected,
+                "rate": round_score(hook_rate / 100.0),
+                "reasons": hooks.reasons.iter().take(10)
+                    .map(|(reason, n)| json!({"reason": reason, "count": n}))
+                    .collect::<Vec<_>>(),
+            },
+            "loads": {
+                "total": loads.total,
+                "afterHook": loads.after_hook,
+                "inTop5": loads.in_top5,
+            },
             "recent": rows.iter().rev().take(10).collect::<Vec<_>>(),
         });
         println!("{}", serde_json::to_string_pretty(&payload).unwrap());
@@ -896,6 +1100,23 @@ fn run_stats(args: &[String]) -> ExitCode {
         s.queries,
         s.unique,
         zero_rate
+    );
+    println!(
+        "hooks: {} ({} injected, {:.1}%)",
+        hooks.total, hooks.injected, hook_rate
+    );
+    if !hooks.reasons.is_empty() {
+        let parts: Vec<String> = hooks
+            .reasons
+            .iter()
+            .take(8)
+            .map(|(reason, count)| format!("{reason}={count}"))
+            .collect();
+        println!("  skipped: {}", parts.join(", "));
+    }
+    println!(
+        "loads: {} ({} after hook, {} in top5)",
+        loads.total, loads.after_hook, loads.in_top5
     );
     if rows.is_empty() {
         return ExitCode::SUCCESS;
@@ -1050,6 +1271,81 @@ mod tests {
         assert_eq!(entry["top5"], json!(["alpha", "beta"]));
         assert_eq!(entry["top1_score"].as_f64(), Some(12.35));
         assert_eq!(entry["scores"], json!([12.35, 6.79]));
+    }
+
+    #[test]
+    fn hook_entry_records_decision() {
+        let input = hook::HookInput {
+            prompt: "보안 취약점 감사해줘".to_string(),
+            agent: Some("opencode".to_string()),
+            session_id: Some("ses_1".to_string()),
+            ..hook::HookInput::default()
+        };
+        let decision = hook::Decision {
+            inject: true,
+            reason: None,
+            candidates: vec![hook::Candidate {
+                id: "security-audit".to_string(),
+                name: "security-audit".to_string(),
+                description: "desc".to_string(),
+                score: 10.0,
+                path: Some("/tmp/SKILL.md".to_string()),
+                load: "byeol load security-audit".to_string(),
+                trust: "local",
+            }],
+            top1_coverage: 1.0,
+            top1_field: search::MatchField::Id,
+        };
+        let entry = hook_entry(&input, &decision, 42);
+        assert_eq!(entry["ts"], json!(42));
+        assert_eq!(entry["inject"], json!(true));
+        assert_eq!(entry["top5"], json!(["security-audit"]));
+        assert_eq!(entry["scores"], json!([10.0]));
+        assert_eq!(entry["query_len"], json!(11));
+    }
+
+    #[test]
+    fn load_entry_marks_top5_and_staleness() {
+        let last = json!({"ts": 100, "session_id": "ses_1", "top5": ["security-audit"]});
+        let hit = load_entry("security-audit", 160, Some(&last));
+        assert_eq!(hit["after_hook"], json!(true));
+        assert_eq!(hit["in_top5"], json!(true));
+
+        let miss = load_entry("code-review", 160, Some(&last));
+        assert_eq!(miss["in_top5"], json!(false));
+
+        let stale = load_entry("security-audit", 1000, Some(&last));
+        assert_eq!(stale["after_hook"], json!(false));
+        assert_eq!(stale["in_top5"], json!(false));
+    }
+
+    #[test]
+    fn summarize_hooks_counts_injections_and_reasons() {
+        let rows = vec![
+            json!({"inject": true, "reason": null}),
+            json!({"inject": false, "reason": "smalltalk"}),
+            json!({"inject": false, "reason": "smalltalk"}),
+        ];
+        let s = summarize_hooks(&rows);
+        assert_eq!(s.total, 3);
+        assert_eq!(s.injected, 1);
+        assert_eq!(
+            s.reasons,
+            vec![("smalltalk".to_string(), 2), ("none".to_string(), 1)]
+        );
+    }
+
+    #[test]
+    fn summarize_loads_counts_after_hook_and_top5() {
+        let rows = vec![
+            json!({"after_hook": true, "in_top5": true}),
+            json!({"after_hook": true, "in_top5": false}),
+            json!({"after_hook": false, "in_top5": false}),
+        ];
+        let s = summarize_loads(&rows);
+        assert_eq!(s.total, 3);
+        assert_eq!(s.after_hook, 2);
+        assert_eq!(s.in_top5, 1);
     }
 
     #[test]

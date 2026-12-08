@@ -49,6 +49,17 @@ cargo run -- eval --set real-positive --gate
 `--gate` reports how many prompts would inject a recommendation and the skip
 reason distribution. It does not measure retrieval quality.
 
+Adoption metrics come from the hook/load logs:
+
+```bash
+cargo run -- stats
+cargo run -- stats --json
+```
+
+`stats` reports `hooks` (total/injected/rate/reasons) and `loads`
+(total/afterHook/inTop5). A load counts as `afterHook` when the last hook was
+within 10 minutes; `inTop5` means the loaded skill was in that recommendation.
+
 Current baseline (2026-12-08):
 
 | Set | Injected | Target |
