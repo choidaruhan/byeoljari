@@ -604,6 +604,7 @@ const EVAL_SETS: &[&str] = &[
     "fresh3-en",
     "fresh3-plain",
     "heldout-en-30",
+    "real-en-40",
 ];
 
 fn eval_text(set: &str) -> Option<&'static str> {
@@ -624,6 +625,9 @@ fn eval_text(set: &str) -> Option<&'static str> {
         }
         "heldout-en-30" => {
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-en-30.json"))
+        }
+        "real-en-40" => {
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/real-en-40.json"))
         }
         _ => return None,
     })
@@ -1045,7 +1049,7 @@ mod tests {
 
     #[test]
     fn every_eval_set_has_embedded_data() {
-        assert_eq!(EVAL_SETS.len(), 9);
+        assert_eq!(EVAL_SETS.len(), 10);
         for set in EVAL_SETS {
             assert!(eval_text(set).is_some(), "missing {set}");
         }

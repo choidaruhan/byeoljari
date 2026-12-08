@@ -87,6 +87,19 @@ $ echo $?
 - 이 셋은 튜닝에 쓰지 않는다(held-out).
 - 기준선: p@1 / r@3 / r@5, 수정 전후 비교.
 
+## Baseline (2026-12-08, after S2)
+
+`real-en-40` — 40 labelled queries from the real `queries.jsonl` log:
+
+| set | p@1 | r@3 | r@5 |
+|---|---:|---:|---:|
+| `real-en-40` | 72.5% | 95.0% | 97.5% |
+
+The single r@5 miss is `research: mac mini hardware purchase local LLM memory
+bandwidth`: the catalog has no hardware-purchase skill, so serving
+`lab-hardware-cad` (3D-printed lab parts) would be a false match. Kept as a real
+gap.
+
 ## Verification
 
 - 비영어 질의 3개(`안녕`, `이 답변에 대한 의견을 정리해줘`, `JWT 검증 리뷰`)가 exit 2

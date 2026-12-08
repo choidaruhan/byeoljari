@@ -1,0 +1,310 @@
+[
+  {
+    "query": "security: review jwt validation logic",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ],
+    "domain": "security"
+  },
+  {
+    "query": "deploy cloudflare workers production git push release",
+    "expect": [
+      "shipping-and-launch"
+    ],
+    "domain": "deploy"
+  },
+  {
+    "query": "debugging: flaky test fails one in ten runs",
+    "expect": [
+      "debugging-and-error-recovery"
+    ],
+    "domain": "debugging"
+  },
+  {
+    "query": "review jwt validation logic",
+    "expect": [
+      "security-audit",
+      "security-and-hardening",
+      "code-review"
+    ],
+    "domain": "security"
+  },
+  {
+    "query": "PPT",
+    "expect": [
+      "pptx"
+    ],
+    "domain": "documents"
+  },
+  {
+    "query": "codebase architecture overview",
+    "expect": [
+      "improve-codebase-architecture",
+      "codebase-design"
+    ],
+    "domain": "architecture"
+  },
+  {
+    "query": "code review",
+    "expect": [
+      "code-review",
+      "code-review-and-quality"
+    ],
+    "domain": "review"
+  },
+  {
+    "query": "review: code review",
+    "expect": [
+      "code-review"
+    ],
+    "domain": "review"
+  },
+  {
+    "query": "vulnerability",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ],
+    "domain": "security"
+  },
+  {
+    "query": "debug",
+    "expect": [
+      "debugging-and-error-recovery"
+    ],
+    "domain": "debugging"
+  },
+  {
+    "query": "squash multiple commits into one rebase",
+    "expect": [
+      "git-workflow-and-versioning"
+    ],
+    "domain": "git"
+  },
+  {
+    "query": "planning: prioritize roadmap backlog retrieval evaluation tuning",
+    "expect": [
+      "planning-and-task-breakdown"
+    ],
+    "domain": "planning"
+  },
+  {
+    "query": "design: redesign existing dashboard interface",
+    "expect": [
+      "ui-ux-pro-max",
+      "frontend-design",
+      "design"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "design: make UI less generic AI looking",
+    "expect": [
+      "design-taste-frontend",
+      "frontend-design"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "accessibility: audit WCAG violations page",
+    "expect": [
+      "accessibility-engineering"
+    ],
+    "domain": "accessibility"
+  },
+  {
+    "query": "design: build design system tokens",
+    "expect": [
+      "design-system"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "animation: improve button hover animation",
+    "expect": [
+      "improve-animations"
+    ],
+    "domain": "animation"
+  },
+  {
+    "query": "tdd: write tests first then implement",
+    "expect": [
+      "tdd",
+      "addyosmani-tdd"
+    ],
+    "domain": "testing"
+  },
+  {
+    "query": "planning: break spec into tickets",
+    "expect": [
+      "planning-and-task-breakdown"
+    ],
+    "domain": "planning"
+  },
+  {
+    "query": "review: review the diff quality",
+    "expect": [
+      "code-review-and-quality",
+      "code-review"
+    ],
+    "domain": "review"
+  },
+  {
+    "query": "debugging: flaky test fails sometimes",
+    "expect": [
+      "debugging-and-error-recovery"
+    ],
+    "domain": "debugging"
+  },
+  {
+    "query": "documents: turn outline into slides",
+    "expect": [
+      "pptx",
+      "slides",
+      "scientific-slides"
+    ],
+    "domain": "documents"
+  },
+  {
+    "query": "dark mode theme color contrast",
+    "expect": [
+      "ui-styling",
+      "theme-factory"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "mobile touch viewport tap",
+    "expect": [
+      "mobile-native",
+      "break-ui"
+    ],
+    "domain": "mobile"
+  },
+  {
+    "query": "time series forecasting",
+    "expect": [
+      "timesfm-forecasting"
+    ],
+    "domain": "data"
+  },
+  {
+    "query": "take a screenshot",
+    "expect": [
+      "agent-browser"
+    ],
+    "domain": "browser"
+  },
+  {
+    "query": "reduce churn retention",
+    "expect": [
+      "churn-prevention"
+    ],
+    "domain": "marketing"
+  },
+  {
+    "query": "literature review paper",
+    "expect": [
+      "literature-review"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "systematic literature review synthesis",
+    "expect": [
+      "literature-review"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "test on real device tap highlight",
+    "expect": [
+      "browser-testing-with-devtools",
+      "mobile-native"
+    ],
+    "domain": "mobile"
+  },
+  {
+    "query": "normal distribution statistics",
+    "expect": [
+      "statistical-analysis"
+    ],
+    "domain": "data"
+  },
+  {
+    "query": "architecture: understand codebase structure overview",
+    "expect": [
+      "codebase-design",
+      "improve-codebase-architecture",
+      "graphify"
+    ],
+    "domain": "architecture"
+  },
+  {
+    "query": "design: responsive hide text on narrow mobile screen css",
+    "expect": [
+      "ui-styling",
+      "frontend-design",
+      "break-ui"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "research: documentation framework comparison best practices",
+    "expect": [
+      "documentation-and-adrs",
+      "project-documentation",
+      "doc-coauthoring"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "research: local LLM hardware requirements GPU memory fit",
+    "expect": [
+      "optimize-for-gpu",
+      "research"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "research: mac mini hardware purchase local LLM memory bandwidth",
+    "expect": [
+      "research"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "design: review UI UX usability visual audit",
+    "expect": [
+      "ui-ux-pro-max",
+      "design-taste-frontend"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "review: review skill documentation and structure quality",
+    "expect": [
+      "writing-guidelines",
+      "perfect-docs",
+      "doc-coauthoring"
+    ],
+    "domain": "review"
+  },
+  {
+    "query": "resynchronizing docs after code change",
+    "expect": [
+      "project-documentation",
+      "documentation-and-adrs"
+    ],
+    "domain": "docs"
+  },
+  {
+    "query": "documents: create and maintain project documentation",
+    "expect": [
+      "project-documentation",
+      "doc-coauthoring"
+    ],
+    "domain": "docs"
+  }
+]
