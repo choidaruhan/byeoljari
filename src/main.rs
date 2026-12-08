@@ -463,6 +463,27 @@ fn run_hide(args: &[String]) -> ExitCode {
             changes.len(),
             roots.len()
         );
+        let mut per_root: Vec<(PathBuf, usize, bool)> =
+            roots.iter().map(|r| (r.clone(), 0, false)).collect();
+        for c in &pending {
+            if let Some(slot) = per_root
+                .iter_mut()
+                .find(|(root, _, _)| c.file.starts_with(root))
+            {
+                slot.1 += 1;
+                if visibility::git_root_of(&c.file).is_some() {
+                    slot.2 = true;
+                }
+            }
+        }
+        for (root, count, in_git) in &per_root {
+            let note = if *in_git {
+                "  (git repo — will show as modified)"
+            } else {
+                ""
+            };
+            println!("  {:<60} {:>5}{}", root.display(), count, note);
+        }
         for c in pending.iter().take(20) {
             println!("  {}  {}", c.id, c.file.display());
         }

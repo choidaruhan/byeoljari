@@ -121,6 +121,18 @@ pub struct ApplyResult {
     pub errors: Vec<String>,
 }
 
+/// Nearest ancestor directory of `path` that contains a `.git` entry.
+pub fn git_root_of(path: &Path) -> Option<PathBuf> {
+    let mut current = path.parent();
+    while let Some(dir) = current {
+        if dir.join(".git").exists() {
+            return Some(dir.to_path_buf());
+        }
+        current = dir.parent();
+    }
+    None
+}
+
 /// Replace `path` with `content` without truncating the original first.
 /// Writes a sibling temp file, then renames it over the target so an
 /// interrupted run leaves the original intact.
@@ -309,6 +321,17 @@ mod tests {
             format!("---\nname: {id}\ndescription: {id} skill\n{extra}---\n\n# {id}\n"),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn git_root_walks_up_to_the_repository() {
+        let repo = temp_root();
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::create_dir_all(repo.join("skills/x")).unwrap();
+        let file = repo.join("skills/x/SKILL.md");
+        fs::write(&file, "---\nname: x\n---\n").unwrap();
+        assert_eq!(git_root_of(&file), Some(repo.clone()));
+        let _ = fs::remove_dir_all(&repo);
     }
 
     #[test]
