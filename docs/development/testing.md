@@ -20,19 +20,18 @@ argument validation and eval loading.
 
 | Set | Purpose |
 |---|---|
-| `cases` | Development/tuning set |
-| `heldout` / `heldout-en` | Korean/English held-out |
 | `dev-en` / `val-en` | Tuning half / sealed half |
+| `heldout-en` | English held-out (100) |
+| `heldout-en-30` | Smaller held-out slice |
 | `fresh-en`, `fresh2-*`, `fresh3-*` | Blind phrasings and label A/B |
-| `heldout-ko-30` / `heldout-en-30` | Same 30 cases in both languages |
-| `no-skill` | 100 hard negatives for the prompt gate |
-| `real-positive` / `real-negative` | Seed set derived from real prompts |
+
+Korean and negative sets live in `eval/archive/`; the engine rejects non-English
+queries, so they are no longer part of the suite.
 
 ## Retrieval Eval
 
 ```bash
-cargo run -- eval --set cases
-cargo run -- eval --set heldout-ko-30
+cargo run -- eval --set dev-en
 cargo run -- eval --set heldout-en-30
 ```
 

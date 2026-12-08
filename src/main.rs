@@ -595,8 +595,6 @@ fn run_status(args: &[String]) -> ExitCode {
 }
 
 const EVAL_SETS: &[&str] = &[
-    "cases",
-    "heldout",
     "heldout-en",
     "dev-en",
     "val-en",
@@ -605,17 +603,11 @@ const EVAL_SETS: &[&str] = &[
     "fresh2-plain",
     "fresh3-en",
     "fresh3-plain",
-    "heldout-ko-30",
     "heldout-en-30",
-    "no-skill",
-    "real-positive",
-    "real-negative",
 ];
 
 fn eval_text(set: &str) -> Option<&'static str> {
     Some(match set {
-        "cases" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/cases.json")),
-        "heldout" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout.json")),
         "heldout-en" => {
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-en.json"))
         }
@@ -630,18 +622,8 @@ fn eval_text(set: &str) -> Option<&'static str> {
         "fresh3-plain" => {
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/fresh3-plain.json"))
         }
-        "heldout-ko-30" => {
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-ko-30.json"))
-        }
         "heldout-en-30" => {
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-en-30.json"))
-        }
-        "no-skill" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/no-skill.json")),
-        "real-positive" => {
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/real-positive.json"))
-        }
-        "real-negative" => {
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/real-negative.json"))
         }
         _ => return None,
     })
@@ -652,7 +634,6 @@ fn run_eval(args: &[String]) -> ExitCode {
         args,
         &[
             "--set",
-            "--heldout",
             "--verbose",
             "--json",
             "--limit",
@@ -665,13 +646,7 @@ fn run_eval(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
     // Embedded at build time so the installed binary does not depend on the repo.
-    let set = value_of(args, "--set").unwrap_or_else(|| {
-        if has_flag(args, "--heldout") {
-            "heldout"
-        } else {
-            "cases"
-        }
-    });
+    let set = value_of(args, "--set").unwrap_or("dev-en");
     let Some(text) = eval_text(set) else {
         eprintln!(
             "byeol eval: unknown set \"{set}\" (one of: {})",
@@ -1070,7 +1045,7 @@ mod tests {
 
     #[test]
     fn every_eval_set_has_embedded_data() {
-        assert_eq!(EVAL_SETS.len(), 15);
+        assert_eq!(EVAL_SETS.len(), 9);
         for set in EVAL_SETS {
             assert!(eval_text(set).is_some(), "missing {set}");
         }

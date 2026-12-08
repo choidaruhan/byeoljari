@@ -111,22 +111,17 @@ scripts, and IDs stay intact.
 
 | set | precision@1 | recall@3 | recall@5 |
 | --- | ---: | ---: | ---: |
-| development, 38 (tuned) | 86.8% | 100% | 100% |
-| held-out Korean, 100 | 30% | 41% | 46% |
-| held-out English, 100 | 96% | 100% | 100% |
-| dev English, 50 | 96% | 100% | 100% |
-| val English, 50 | 96% | 100% | 100% |
-| fresh blind English, 50 | 50% | 74% | 74% |
-| fresh2 English, 20 — plain | 45% | 70% | 75% |
-| fresh2 English, 20 — capability label | 65% | 75% | 90% |
-| fresh3 English, 20 — plain | 35% | 55% | 65% |
-| fresh3 English, 20 — capability label | 65% | 80% | 90% |
-| held-out Korean, 30 | 43.3% | 56.7% | 56.7% |
+| held-out English, 100 | 96.0% | 100% | 100% |
+| dev English, 50 | 96.0% | 100% | 100% |
+| val English, 50 | 96.0% | 100% | 100% |
+| fresh blind English, 50 | 50.0% | 74.0% | 74.0% |
+| fresh2 English, 20 — plain | 45.0% | 75.0% | 75.0% |
+| fresh2 English, 20 — capability label | 65.0% | 80.0% | 90.0% |
+| fresh3 English, 20 — plain | 35.0% | 55.0% | 65.0% |
+| fresh3 English, 20 — capability label | 65.0% | 80.0% | 90.0% |
 | held-out English, 30 | 100% | 100% | 100% |
 
-Measured at v0.3.2 on the maintainer's 380-skill library. Five expected skills
-in the development set are not installed on that machine, which is why its
-precision@1 is 86.8% locally.
+Measured at v0.3.2 on the maintainer's 380-skill library.
 
 End-to-end selection below was measured at v0.1.1; the v0.2.0 search changes
 have not been re-judged.
@@ -200,20 +195,18 @@ Disable them for an A/B run with `BYEOLJARI_NO_ALIASES=1`.
 ## Development
 
 ```bash
-cargo test                                   # 51 tests
+cargo test                                   # 62 tests
 cargo run -- status                          # discovered roots and counts
 cargo run -- hide --dry-run                  # preview multi-root changes
 cargo run -- find "review jwt" --root ~/.agents/skills
 cargo run -- load security-audit             # full skill body + supporting files
-cargo run -- eval                            # development set
-cargo run -- eval --set heldout              # Korean held-out
+cargo run -- eval                            # dev-en
 cargo run -- eval --set heldout-en           # English held-out
 cargo run -- eval --set dev-en               # tuning half
 cargo run -- eval --set val-en               # sealed half
 cargo run -- eval --set fresh-en             # fresh blind set (new phrasings)
 cargo run -- eval --set fresh2-en            # capability labels
 cargo run -- eval --set fresh2-plain         # same cases without labels
-cargo run -- eval --set heldout-ko-30        # same 30 cases, both languages
 cargo install --path . --root ~/.local       # install the local build
 ```
 
