@@ -583,6 +583,9 @@ const EVAL_SETS: &[&str] = &[
     "fresh3-plain",
     "heldout-ko-30",
     "heldout-en-30",
+    "no-skill",
+    "real-positive",
+    "real-negative",
 ];
 
 fn eval_text(set: &str) -> Option<&'static str> {
@@ -609,6 +612,13 @@ fn eval_text(set: &str) -> Option<&'static str> {
         "heldout-en-30" => {
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/heldout-en-30.json"))
         }
+        "no-skill" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/no-skill.json")),
+        "real-positive" => {
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/real-positive.json"))
+        }
+        "real-negative" => {
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/real-negative.json"))
+        }
         _ => return None,
     })
 }
@@ -621,6 +631,7 @@ fn run_eval(args: &[String]) -> ExitCode {
             "--heldout",
             "--verbose",
             "--json",
+            "--gate",
             "--limit",
             "--root",
         ],
@@ -668,6 +679,31 @@ fn run_eval(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
+    if has_flag(args, "--gate") {
+        let gate = eval::run_gate(&cases, &roots);
+        if args.iter().any(|a| a == "--json") {
+            let payload = json!({"set": set, "gate": gate});
+            println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+        } else {
+            let pct = if gate.total == 0 {
+                0.0
+            } else {
+                gate.injected as f64 / gate.total as f64 * 100.0
+            };
+            println!("gate: {}/{} injected ({pct:.1}%)", gate.injected, gate.total);
+            if !gate.reasons.is_empty() {
+                let parts: Vec<String> = gate
+                    .reasons
+                    .iter()
+                    .map(|(reason, count)| format!("{reason}={count}"))
+                    .collect();
+                println!("  skipped: {}", parts.join(", "));
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+
     let result = eval::run(&cases, limit, &roots);
 
     if args.iter().any(|a| a == "--json") {
@@ -983,7 +1019,7 @@ mod tests {
 
     #[test]
     fn every_eval_set_has_embedded_data() {
-        assert_eq!(EVAL_SETS.len(), 12);
+        assert_eq!(EVAL_SETS.len(), 15);
         for set in EVAL_SETS {
             assert!(eval_text(set).is_some(), "missing {set}");
         }

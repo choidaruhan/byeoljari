@@ -30,6 +30,7 @@ pub struct HookInput {
 pub enum SkipReason {
     Smalltalk,
     ConceptQuestion,
+    TooBroad,
     ZeroMatch,
     LowCoverage,
     WeakField,
@@ -143,80 +144,97 @@ fn is_smalltalk(prompt: &str) -> bool {
         .any(|s| !s.is_empty() && normalized == s)
 }
 
-const CONCEPT_MARKERS: &[&str] = &["뭐야", "뭐지", "차이", "정의", "개념"];
+const CONCEPT_MARKERS: &[&str] = &["뭐야", "뭐지", "차이", "정의", "개념", "란?", "무엇인가"];
 
 fn is_concept_question(prompt: &str) -> bool {
     CONCEPT_MARKERS.iter().any(|marker| prompt.contains(marker))
 }
 
-const GENERIC_MATCHES: &[&str] = &[
-    "write",
-    "writ",
-    "writing",
-    "create",
-    "document",
-    "docs",
-    "doc",
-    "format",
-    "clean",
-    "organize",
-    "review",
-    "explain",
-    "compare",
-    "search",
-    "find",
-    "analysis",
-    "analysi",
-    "analyze",
-    "plan",
-    "planning",
-    "structure",
-    "quality",
-    "improve",
-    "implementation",
-    "implement",
-    "setup",
-    "install",
-    "selection",
-    "select",
-    "recommend",
-    "recommendation",
+const FILLER_WORDS: &[&str] = &[
+    "좀",
+    "해줘",
+    "해주세요",
+    "이거",
+    "그거",
+    "저거",
+    "그냥",
+    "제발",
 ];
+const MIN_CONTENT_WORDS: usize = 2;
+
+fn content_word_count(prompt: &str) -> usize {
+    prompt
+        .split_whitespace()
+        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|word| word.chars().count() >= 2 && !FILLER_WORDS.contains(word))
+        .count()
+}
 
 const KNOWN_ACRONYMS: &[&str] = &[
-    "api", "cli", "tui", "sdk", "mcp", "rag", "llm", "css", "html", "sql", "json", "http", "yaml",
-    "pdf", "ppt", "pptx", "docx", "tdd", "readme", "agents", "skill", "skills", "gpt",
+    "api", "cli", "tui", "sdk", "mcp", "rag", "llm", "css", "html", "sql", "json", "http", "https",
+    "yaml", "pdf", "ppt", "pptx", "docx", "tdd", "readme", "agents", "skill", "skills", "gpt",
+    "jwt", "oauth", "owasp", "grpc", "rest", "cdn", "ssr", "csr", "pwa", "wasm", "gui",
 ];
 
-fn has_unknown_upper_term(prompt: &str, rows: &[Skill]) -> bool {
+const KNOWN_TERMS: &[&str] = &[
+    "opencode",
+    "byeol",
+    "byeoljari",
+    "m0",
+    "active",
+    "archive",
+    "seed",
+    "gate",
+    "eval",
+    "docs",
+    "spec",
+    "plugin",
+    "plugins",
+    "agent",
+    "agents",
+    "rust",
+    "typescript",
+    "javascript",
+    "react",
+    "next",
+    "nextjs",
+    "vue",
+    "svelte",
+    "node",
+    "npm",
+    "python",
+    "go",
+    "java",
+    "kotlin",
+    "swift",
+    "docker",
+    "kubernetes",
+    "postgres",
+    "postgresql",
+    "sqlite",
+    "redis",
+    "graphql",
+    "git",
+    "github",
+    "vercel",
+    "figma",
+    "notion",
+];
+
+fn has_unknown_term(prompt: &str, rows: &[Skill]) -> bool {
     prompt.split_whitespace().any(|raw| {
         let token = raw.trim_matches(|c: char| !c.is_ascii_alphanumeric());
-        if token.len() < 4 {
-            return false;
-        }
-        let upper = token.chars().any(|c| c.is_ascii_uppercase())
-            && token
-                .chars()
-                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
-        if !upper {
+        if token.len() < 3 || !token.is_ascii() || token.chars().all(|c| c.is_ascii_digit()) {
             return false;
         }
         let lower = token.to_lowercase();
-        if KNOWN_ACRONYMS.contains(&lower.as_str()) {
+        if KNOWN_ACRONYMS.contains(&lower.as_str()) || KNOWN_TERMS.contains(&lower.as_str()) {
             return false;
         }
         !rows
             .iter()
             .any(|skill| crate::search::contains_token(skill, &lower))
     })
-}
-
-fn only_generic_matches(hit: &Hit) -> bool {
-    !hit.matched.is_empty()
-        && hit
-            .matched
-            .iter()
-            .all(|token| GENERIC_MATCHES.contains(&token.as_str()))
 }
 
 fn is_known(hit: &Hit, input: &HookInput) -> bool {
@@ -259,6 +277,9 @@ pub fn evaluate(input: &HookInput, roots: &[PathBuf]) -> Decision {
     if is_concept_question(&input.prompt) {
         return skip(SkipReason::ConceptQuestion);
     }
+    if content_word_count(&input.prompt) < MIN_CONTENT_WORDS {
+        return skip(SkipReason::TooBroad);
+    }
 
     let (rows, hits) = search_hits(input, roots);
     if hits.is_empty() {
@@ -277,7 +298,7 @@ pub fn evaluate(input: &HookInput, roots: &[PathBuf]) -> Decision {
     if top.best_field == MatchField::Description && top.matched.len() < 2 {
         return skip(SkipReason::WeakField);
     }
-    if has_unknown_upper_term(&input.prompt, &rows) && only_generic_matches(top) {
+    if has_unknown_term(&input.prompt, &rows) {
         return skip(SkipReason::UnknownTech);
     }
     if top.score < MIN_TOP_SCORE {
@@ -404,7 +425,7 @@ mod tests {
     #[test]
     fn description_only_single_match_is_skipped() {
         let root = temp_root(&[("zeta", "code review quality")]);
-        let decision = evaluate(&input("코드"), std::slice::from_ref(&root));
+        let decision = evaluate(&input("코드 설명"), std::slice::from_ref(&root));
         assert!(!decision.inject);
         assert_eq!(decision.reason, Some(SkipReason::WeakField));
         fs::remove_dir_all(root).unwrap();
@@ -431,6 +452,15 @@ mod tests {
     }
 
     #[test]
+    fn too_broad_single_word_is_skipped() {
+        let root = security_root();
+        let decision = evaluate(&input("최적화"), std::slice::from_ref(&root));
+        assert!(!decision.inject);
+        assert_eq!(decision.reason, Some(SkipReason::TooBroad));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn unknown_tech_with_generic_match_is_skipped() {
         let root = temp_root(&[("writing-for-agents", "write documentation and prose")]);
         let decision = evaluate(
@@ -439,6 +469,20 @@ mod tests {
         );
         assert!(!decision.inject);
         assert_eq!(decision.reason, Some(SkipReason::UnknownTech));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn known_project_terms_are_not_unknown() {
+        let root = temp_root(&[(
+            "plugin-architecture",
+            "plugin architecture structure design",
+        )]);
+        let decision = evaluate(
+            &input("OpenCode 플러그인 구조를 설계해줘"),
+            std::slice::from_ref(&root),
+        );
+        assert_ne!(decision.reason, Some(SkipReason::UnknownTech));
         fs::remove_dir_all(root).unwrap();
     }
 
