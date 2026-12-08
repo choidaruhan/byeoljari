@@ -1,6 +1,7 @@
 //! byeoljari - find the right agent skill for the task, and load only that one.
 
 mod eval;
+mod hook;
 mod search;
 mod visibility;
 
@@ -29,6 +30,7 @@ fn main() -> ExitCode {
         }
         "find" | "f" => run_find(rest),
         "load" | "l" => run_load(rest),
+        "hook" => run_hook(rest),
         "hide" => run_hide(rest),
         "show" | "off" => run_show(rest),
         "status" => run_status(rest),
@@ -58,6 +60,7 @@ fn print_help() {
 usage:
   byeol find \"<task>\" [--limit 5] [--json] [--all] [--root <path>]...
   byeol load <id> [--json] [--root <path>]...
+  byeol hook [--agent <id>] [--max 3] [--json] [--root <path>]...
   byeol hide [--core \"a,b,c\"] [--dry-run] [--root <path>]...
   byeol show [--dry-run] [--root <path>]...
   byeol status [--core \"a,b,c\"] [--root <path>]...
@@ -207,6 +210,8 @@ fn run_find(args: &[String]) -> ExitCode {
                     "id": h.id,
                     "name": h.name,
                     "score": round_score(h.score),
+                    "coverage": round_score(h.coverage),
+                    "bestField": h.best_field,
                     "matched": h.matched.iter().take(8).collect::<Vec<_>>(),
                     "description": h.description.chars().take(160).collect::<String>(),
                     "hidden": h.hidden,
@@ -327,6 +332,50 @@ fn run_load(args: &[String]) -> ExitCode {
     }
     println!("---");
     println!("{}", loaded.body);
+    ExitCode::SUCCESS
+}
+
+fn run_hook(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(
+        args,
+        &["--agent", "--max", "--json", "--root"],
+        &["--agent", "--max", "--root"],
+        false,
+    ) {
+        eprintln!("byeol hook: {e}");
+        return ExitCode::from(2);
+    }
+
+    let max = match value_of(args, "--max") {
+        None => 3,
+        Some(value) => match value.parse::<usize>() {
+            Ok(n) if n > 0 => n,
+            _ => {
+                eprintln!("byeol hook: invalid --max \"{value}\" (expected a positive integer)");
+                return ExitCode::from(2);
+            }
+        },
+    };
+
+    use std::io::Read;
+    let mut raw = String::new();
+    if std::io::stdin().read_to_string(&mut raw).is_err() {
+        return ExitCode::SUCCESS;
+    }
+
+    let mut input = hook::parse_input(&raw);
+    if let Some(agent) = value_of(args, "--agent") {
+        input.agent = Some(agent.to_string());
+    }
+
+    let roots = roots_from(args);
+    let decision = hook::evaluate(&input, &roots);
+
+    if has_flag(args, "--json") {
+        println!("{}", serde_json::to_string_pretty(&decision).unwrap());
+    } else {
+        print!("{}", hook::render(&decision, max));
+    }
     ExitCode::SUCCESS
 }
 
@@ -949,6 +998,8 @@ mod tests {
             hidden: false,
             score,
             matched: Vec::new(),
+            coverage: 0.0,
+            best_field: search::MatchField::None,
         }
     }
 

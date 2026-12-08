@@ -212,6 +212,33 @@ const SYNONYMS: &[(&str, &str)] = &[
     ("분포", "distribution statistics"),
     ("수집", "scrape crawling collect browser automation"),
     ("매일", "daily scrape"),
+    // Planning/architecture vocabulary used in real design prompts.
+    ("프로젝트", "project codebase repository"),
+    ("생겼", "structure architecture"),
+    ("게이트", "gate validation"),
+    ("플러그인", "plugin extension"),
+    ("트레이드오프", "tradeoff compromise"),
+    ("마일스톤", "milestone roadmap"),
+    ("위험", "risk danger"),
+    ("비교", "compare comparison"),
+    ("설명", "explain explanation"),
+    ("품질", "quality"),
+    ("규칙", "rules guidelines conventions"),
+    ("상태", "state status"),
+    ("스키마", "schema structure"),
+    ("세트", "set suite"),
+    ("측정", "measure measurement"),
+    ("자동", "automatic automation"),
+    ("선택", "selection choose"),
+    ("설치", "install setup"),
+    ("범용", "universal general"),
+    ("에이전트", "agent"),
+    ("컨텍스트", "context"),
+    ("토큰", "token"),
+    ("추천", "recommend recommendation"),
+    ("라우팅", "routing"),
+    ("평가", "evaluation eval"),
+    ("실험", "experiment"),
 ];
 
 const STRONG_SYNONYMS: &[&str] = &[
@@ -617,6 +644,15 @@ pub struct Skill {
     desc_lower: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub enum MatchField {
+    Id,
+    Name,
+    Alias,
+    Description,
+    None,
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Hit {
     pub id: String,
@@ -625,6 +661,8 @@ pub struct Hit {
     pub hidden: bool,
     pub score: f64,
     pub matched: Vec<String>,
+    pub coverage: f64,
+    pub best_field: MatchField,
 }
 
 /// Byte range of the frontmatter body, excluding the `---` delimiters.
@@ -1003,6 +1041,11 @@ fn skill_contains(s: &Skill, t: &str) -> bool {
         || s.desc_tokens.contains(t)
 }
 
+/// Public probe used by the prompt gate to detect vocabulary the catalog knows.
+pub fn contains_token(s: &Skill, token: &str) -> bool {
+    skill_contains(s, token)
+}
+
 pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
     let QueryPlan { weights, units } = build_query(query);
     if weights.is_empty() {
@@ -1026,6 +1069,7 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
         let mut alias_score = 0.0;
         let mut desc_score = 0.0;
         let mut matched: Vec<String> = Vec::new();
+        let mut best_slot: Option<i32> = None;
 
         for t in &q {
             let w = idf(t) * weights[t];
@@ -1041,6 +1085,7 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
                 None
             };
             if let Some((hit, slot)) = hit {
+                best_slot = Some(best_slot.map_or(slot, |s| s.min(slot)));
                 match slot {
                     0 => id_score += w * hit,
                     1 => name_score += w * hit,
@@ -1064,16 +1109,31 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
         if matched.len() >= 2 {
             score += 0.6 * (matched.len() - 1) as f64;
         }
+        let meaningful = |unit: &QueryUnit| {
+            unit.tokens
+                .iter()
+                .any(|(token, _)| !token.chars().any(is_hangul))
+        };
+        let meaningful_units = units.iter().filter(|unit| meaningful(unit)).count();
         let unit_hits = units
             .iter()
-            .filter(|unit| unit.tokens.iter().any(|(t, _)| skill_contains(s, t)))
+            .filter(|unit| {
+                meaningful(unit) && unit.tokens.iter().any(|(t, _)| skill_contains(s, t))
+            })
             .count();
-        let coverage = if units.is_empty() {
+        let coverage = if meaningful_units == 0 {
             1.0
         } else {
-            (unit_hits as f64 / units.len() as f64).min(1.0)
+            (unit_hits as f64 / meaningful_units as f64).min(1.0)
         };
         score *= 0.55 + 0.45 * coverage;
+        let best_field = match best_slot {
+            Some(0) => MatchField::Id,
+            Some(1) => MatchField::Name,
+            Some(2) => MatchField::Alias,
+            Some(3) => MatchField::Description,
+            _ => MatchField::None,
+        };
         const FORMATS: &[&str] = &["xlsx", "docx", "pptx", "xls", "doc", "ppt", "pdf"];
         if q.iter().any(|t| t.as_str() == s.id) && FORMATS.contains(&s.id.as_str()) {
             score += 12.0;
@@ -1089,6 +1149,8 @@ pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
                 hidden: s.hidden,
                 score,
                 matched: matched.clone(),
+                coverage,
+                best_field,
             });
         }
     }
@@ -1265,6 +1327,23 @@ mod tests {
         )];
         let hits = bm25_rank("다크테마에서 글자가 안 보여요", &rows);
         assert_eq!(hits.first().map(|h| h.id.as_str()), Some("impeccable"));
+    }
+
+    #[test]
+    fn hit_exposes_coverage_and_best_field() {
+        let rows = vec![fixture("security-audit", "security audit vulnerability")];
+        let hits = bm25_rank("security audit", &rows);
+        let hit = hits.first().unwrap();
+        assert!(hit.coverage > 0.9);
+        assert_eq!(hit.best_field, MatchField::Id);
+    }
+
+    #[test]
+    fn description_only_hit_reports_description_field() {
+        let rows = vec![fixture("misc", "security audit vulnerability")];
+        let hits = bm25_rank("security", &rows);
+        let hit = hits.first().unwrap();
+        assert_eq!(hit.best_field, MatchField::Description);
     }
 
     #[test]

@@ -1,0 +1,22 @@
+[
+  { "query": "안녕?", "expect": [], "domain": "smalltalk" },
+  { "query": "고마워", "expect": [], "domain": "smalltalk" },
+  { "query": "좋아", "expect": [], "domain": "smalltalk" },
+  { "query": "그럼", "expect": [], "domain": "smalltalk" },
+  { "query": "ㅇㅋ", "expect": [], "domain": "smalltalk" },
+  { "query": "또 뭐 궁금한 것 있어?", "expect": [], "domain": "meta" },
+  { "query": "오늘 날씨 어때?", "expect": [], "domain": "daily" },
+  { "query": "너는 누구야?", "expect": [], "domain": "meta" },
+  { "query": "심심해", "expect": [], "domain": "smalltalk" },
+  { "query": "잘 자", "expect": [], "domain": "smalltalk" },
+  { "query": "ㅋㅋ", "expect": [], "domain": "smalltalk" },
+  { "query": "뭐 해?", "expect": [], "domain": "smalltalk" },
+  { "query": "좋은 아침", "expect": [], "domain": "smalltalk" },
+  { "query": "Rust가 뭐야?", "expect": [], "domain": "concept" },
+  { "query": "BM25와 벡터 검색의 차이", "expect": [], "domain": "concept" },
+  { "query": "COBOL 배치 프로그램 작성해줘", "expect": [], "domain": "unsupported" },
+  { "query": "이 함수 뭐 하는 거야?", "expect": [], "domain": "concept" },
+  { "query": "오늘 점심 뭐 먹지?", "expect": [], "domain": "daily" },
+  { "query": "고마워, 다음에 또 물어볼게", "expect": [], "domain": "smalltalk" },
+  { "query": "ㅎㅎ", "expect": [], "domain": "smalltalk" }
+]

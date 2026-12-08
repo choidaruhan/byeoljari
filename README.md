@@ -231,6 +231,14 @@ The original JavaScript implementation is kept under `js/` for reference.
   flag changes the content hash. Updates still work.
 - After `npx skills update -g`, run `byeol hide` again.
 
+## Documentation
+
+- [Architecture](docs/architecture.md) — what is implemented today
+- [Roadmap](docs/roadmap.md) — M0–M6 and decision gates
+- [Rules](docs/rules.md) — invariants, eval hygiene, security boundaries
+- [M0 plan](docs/plans/2026-12-08-m0-invisible-router.md) — current work
+- [Universal Skill Engine](docs/design/2026-12-08-universal-skill-engine.md) — north star
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.

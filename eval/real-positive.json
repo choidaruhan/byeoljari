@@ -1,0 +1,22 @@
+[
+  { "query": "현재 byeoljari 프로젝트에서 무엇을 하면 좋을지 확인해보자", "expect": [], "domain": "planning" },
+  { "query": "이 프로젝트가 어떻게 생겼는지 깊게 분석해줘", "expect": [], "domain": "architecture" },
+  { "query": "로컬에 380개 외에 스킬을 더 설치하려면 어떻게 하는 게 좋을까?", "expect": [], "domain": "planning" },
+  { "query": "무제한 스킬 설치 + 자동 선택 시스템을 만들고 싶어", "expect": [], "domain": "planning" },
+  { "query": "구체적인 방안을 마크다운 문서로 정리해줘", "expect": [], "domain": "docs" },
+  { "query": "docs/에 마크다운 문서 정리해줘", "expect": [], "domain": "docs" },
+  { "query": "규칙 같은 것도 문서로 정리해줘", "expect": [], "domain": "docs" },
+  { "query": "현재 해결이 어려운 문제들을 알려줘", "expect": [], "domain": "research" },
+  { "query": "이 답변에 대한 의견을 정리해줘", "expect": [], "domain": "review" },
+  { "query": "Rust로 구현하는 게 좋을 것 같아. 지금 할 작업을 알려줘", "expect": [], "domain": "planning" },
+  { "query": "이 대화를 seed set으로 써도 될까?", "expect": [], "domain": "planning" },
+  { "query": "모든 에이전트에서 잘 작동하게 만들고 싶어", "expect": [], "domain": "architecture" },
+  { "query": "OpenCode 플러그인 구조를 설계해줘", "expect": [], "domain": "architecture" },
+  { "query": "게이트 성능을 측정할 eval 세트를 만들어줘", "expect": [], "domain": "engineering" },
+  { "query": "Active/Archive 상태 파일 스키마를 제안해줘", "expect": [], "domain": "engineering" },
+  { "query": "이 계획에서 빠진 위험 요소를 검토해줘", "expect": [], "domain": "review" },
+  { "query": "검색 품질을 개선할 방법을 비교해줘", "expect": [], "domain": "research" },
+  { "query": "문서 구조를 정리하고 README를 갱신해줘", "expect": [], "domain": "docs" },
+  { "query": "이 아키텍처의 트레이드오프를 설명해줘", "expect": [], "domain": "architecture" },
+  { "query": "다음 마일스톤을 계획으로 나눠줘", "expect": [], "domain": "planning" }
+]
