@@ -198,6 +198,9 @@ pub struct Status {
     pub hidden_by_router: usize,
     pub native_hidden: usize,
     pub visible: usize,
+    /// Visible skills that are not in the core list: they should have been
+    /// hidden, so the catalog is leaking tokens.
+    pub leaked: Vec<String>,
     pub core: Vec<String>,
     pub roots: Vec<RootStatus>,
     pub duplicates: Vec<String>,
@@ -238,13 +241,20 @@ pub fn status(roots: &[PathBuf], core: &[&str]) -> Status {
     let mut hidden_by_router = 0;
     let mut native_hidden = 0;
     let mut visible = 0;
-    for state in by_id.values() {
+    let mut leaked = Vec::new();
+    for (id, state) in &by_id {
         match state {
             SkillState::RouterHidden => hidden_by_router += 1,
             SkillState::NativeHidden => native_hidden += 1,
-            SkillState::Visible => visible += 1,
+            SkillState::Visible => {
+                visible += 1;
+                if !core.contains(&id.as_str()) {
+                    leaked.push(id.clone());
+                }
+            }
         }
     }
+    leaked.sort();
     let mut duplicates: Vec<String> = counts
         .into_iter()
         .filter(|(_, n)| *n > 1)
@@ -264,6 +274,7 @@ pub fn status(roots: &[PathBuf], core: &[&str]) -> Status {
         hidden_by_router,
         native_hidden,
         visible,
+        leaked,
         core: core_present,
         roots: root_status,
         duplicates,
@@ -298,6 +309,16 @@ mod tests {
             format!("---\nname: {id}\ndescription: {id} skill\n{extra}---\n\n# {id}\n"),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn status_reports_visible_non_core_skills_as_leaked() {
+        let root = temp_root();
+        write(&root, "core-one", "");
+        write(&root, "stray", "");
+        let s = status(&[root.clone()], &["core-one"]);
+        assert_eq!(s.leaked, vec!["stray".to_string()]);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

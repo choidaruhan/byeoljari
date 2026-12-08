@@ -590,6 +590,12 @@ fn run_status(args: &[String]) -> ExitCode {
     println!("hidden by the skill itself: {}", s.native_hidden);
     println!("core (visible): {}", s.core.join(", "));
     println!("visible now: {}", s.visible);
+    if !s.leaked.is_empty() {
+        println!(
+            "not hidden (drift): {}  (run `byeol hide`)",
+            s.leaked.len()
+        );
+    }
     println!("roots:");
     for r in &s.roots {
         println!("  {:<4} {}", r.skills, r.path.display());
