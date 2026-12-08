@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::search::{discover_skill_files, frontmatter_range, is_hidden};
 
@@ -121,6 +121,22 @@ pub struct ApplyResult {
     pub errors: Vec<String>,
 }
 
+/// Replace `path` with `content` without truncating the original first.
+/// Writes a sibling temp file, then renames it over the target so an
+/// interrupted run leaves the original intact.
+fn write_atomic(path: &Path, content: &str) -> std::io::Result<()> {
+    let tmp = path.with_extension("byeol.tmp");
+    if let Err(e) = fs::write(&tmp, content) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
+}
+
 pub fn apply(roots: &[PathBuf], off: bool, core: &[&str]) -> ApplyResult {
     let changes = plan(roots, off, core);
     let mut changed = 0;
@@ -141,7 +157,7 @@ pub fn apply(roots: &[PathBuf], off: bool, core: &[&str]) -> ApplyResult {
                 continue;
             }
         }
-        match fs::write(&c.file, &c.after) {
+        match write_atomic(&c.file, &c.after) {
             Ok(()) => changed += 1,
             Err(e) => errors.push(format!("{}: {e}", c.file.display())),
         }
@@ -282,6 +298,53 @@ mod tests {
             format!("---\nname: {id}\ndescription: {id} skill\n{extra}---\n\n# {id}\n"),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn apply_skips_symlinked_skill_files() {
+        let dir = std::env::temp_dir().join(format!("byeol-link-{}", std::process::id()));
+        let real = dir.join("real");
+        let root = dir.join("root");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::create_dir_all(&root).unwrap();
+        let target = real.join("SKILL.md");
+        std::fs::write(&target, "---\nname: linked\n---\n").unwrap();
+        std::os::unix::fs::symlink(&target, root.join("SKILL.md")).unwrap();
+
+        let result = apply(&[root.clone()], false, &[]);
+
+        // Discovery already refuses to follow symlinks, so nothing is planned
+        // and the symlink target must be byte-identical afterwards.
+        assert_eq!(result.changed, 0);
+        assert!(result.skipped_symlinks.is_empty());
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            "---\nname: linked\n---\n"
+        );
+        assert!(std::fs::symlink_metadata(root.join("SKILL.md"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_atomic_replaces_content_and_leaves_no_temp_file() {
+        let dir = temp_root();
+        let file = dir.join("SKILL.md");
+        fs::write(&file, "old").unwrap();
+
+        write_atomic(&file, "new content").unwrap();
+
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new content");
+        let leftovers: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.contains("tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "leftovers={leftovers:?}");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
