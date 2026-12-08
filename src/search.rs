@@ -235,6 +235,27 @@ fn insert_token(tokens: &mut Vec<(String, f64)>, token: String, weight: f64) {
     }
 }
 
+/// Words that appear in marketing copy and rarely carry task intent.
+pub(crate) const GENERIC_TERMS: &[&str] = &[
+    "best",
+    "practice",
+    "practices",
+    "guide",
+    "guides",
+    "tips",
+    "advanced",
+    "complete",
+    "ultimate",
+    "modern",
+    "simple",
+    "quick",
+    "effective",
+    "pro",
+    "expert",
+    "awesome",
+    "great",
+];
+
 /// Abbreviations that expand to the words a skill description actually uses.
 /// English keys only: the engine no longer translates other languages.
 const ABBREVIATIONS: &[(&str, &str)] = &[
@@ -303,18 +324,22 @@ fn build_query(text: &str) -> QueryPlan {
             weights.entry(t).or_insert(0.6);
         }
     }
-    for (t, weight) in units
-        .iter()
-        .flat_map(|unit| unit.tokens.iter().map(|(t, w)| (t, w)))
-    {
-        weights
-            .entry(t.clone())
-            .and_modify(|w| {
-                if *weight > *w {
-                    *w = *weight;
-                }
-            })
-            .or_insert(*weight);
+    for unit in &units {
+        // Generic words still count for coverage, but they must not score:
+        // "best practices" in a skill name should not beat task vocabulary.
+        if GENERIC_TERMS.contains(&unit.word.as_str()) {
+            continue;
+        }
+        for (t, weight) in &unit.tokens {
+            weights
+                .entry(t.clone())
+                .and_modify(|w| {
+                    if *weight > *w {
+                        *w = *weight;
+                    }
+                })
+                .or_insert(*weight);
+        }
     }
 
     QueryPlan { weights, units }
@@ -743,6 +768,11 @@ pub(crate) const MIN_COVERAGE: f64 = 0.5;
 pub(crate) const MIN_TOP_SCORE: f64 = 3.0;
 /// Top1 must beat top2 by this relative margin when both exist.
 pub(crate) const MIN_SCORE_GAP: f64 = 0.05;
+
+/// Number of distinct query words after stopword removal.
+pub fn query_unit_count(query: &str) -> usize {
+    build_query(query).units.len()
+}
 
 /// Reject queries that are not English keywords.
 ///
@@ -1316,6 +1346,28 @@ mod tests {
             desc_tokens: tokenize(description).into_iter().collect(),
             desc_lower: description.to_lowercase(),
         }
+    }
+
+    #[test]
+    fn generic_marketing_terms_do_not_decide_the_ranking() {
+        let rows = vec![
+            skill_row(
+                "vercel-react-best-practices",
+                "vercel react best practices",
+                "React and Next.js performance optimization guidelines.",
+            ),
+            skill_row(
+                "doc-coauthoring",
+                "doc coauthoring",
+                "Guide users through co-authoring documentation and framework comparisons.",
+            ),
+        ];
+        let hits = bm25_rank("research: documentation framework comparison best practices", &rows);
+        assert_ne!(
+            hits[0].id, "vercel-react-best-practices",
+            "top={}",
+            hits[0].id
+        );
     }
 
     #[test]

@@ -8,7 +8,9 @@ use std::path::PathBuf;
 
 use serde_json::json;
 
-use crate::search::{missing_units, search, MIN_COVERAGE, MIN_SCORE_GAP, MIN_TOP_SCORE};
+use crate::search::{
+    missing_units, query_unit_count, search, MIN_COVERAGE, MIN_SCORE_GAP, MIN_TOP_SCORE,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchLevel {
@@ -45,6 +47,8 @@ pub struct Recommendation {
 /// it cleared them but did not cover three quarters of the query.
 pub fn recommend(query: &str, limit: usize, roots: &[PathBuf]) -> Recommendation {
     let (rows, hits) = search(query, limit.max(2), roots);
+    // A one-word query carries no context: never call it a strong match.
+    let single_word = query_unit_count(query) <= 1;
 
     let mut passing: Vec<Candidate> = hits
         .iter()
@@ -52,7 +56,7 @@ pub fn recommend(query: &str, limit: usize, roots: &[PathBuf]) -> Recommendation
         .map(|h| Candidate {
             id: h.id.clone(),
             score: h.score,
-            match_level: if h.coverage >= 0.75 {
+            match_level: if !single_word && h.coverage >= 0.75 {
                 MatchLevel::Strong
             } else {
                 MatchLevel::Weak
@@ -167,6 +171,22 @@ mod tests {
         ]);
         let rec = recommend("review", 2, &[root]);
         assert!(rec.recommended.len() <= 2);
+    }
+
+    #[test]
+    fn single_token_query_is_never_strong() {
+        let root = temp_root(&[(
+            "review-animations",
+            "review animations",
+            "Reviews animation and motion code against a high craft bar.",
+        )]);
+        let rec = recommend("reviews", 5, &[root]);
+        assert!(
+            rec.recommended
+                .iter()
+                .all(|c| matches!(c.match_level, MatchLevel::Weak)),
+            "rec={rec:?}"
+        );
     }
 
     #[test]
