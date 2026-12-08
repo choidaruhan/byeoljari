@@ -8,8 +8,7 @@ use std::path::PathBuf;
 
 use serde_json::json;
 
-use crate::hook::{MIN_COVERAGE, MIN_SCORE_GAP, MIN_TOP_SCORE};
-use crate::search::{missing_units, search};
+use crate::search::{missing_units, search, MIN_COVERAGE, MIN_SCORE_GAP, MIN_TOP_SCORE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchLevel {

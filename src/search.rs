@@ -1041,10 +1041,12 @@ fn skill_contains(s: &Skill, t: &str) -> bool {
         || s.desc_tokens.contains(t)
 }
 
-/// Public probe used by the prompt gate to detect vocabulary the catalog knows.
-pub fn contains_token(s: &Skill, token: &str) -> bool {
-    skill_contains(s, token)
-}
+/// Minimum share of query words that must match a skill.
+pub(crate) const MIN_COVERAGE: f64 = 0.5;
+/// Below this score the match is too weak to trust at 380+ skills.
+pub(crate) const MIN_TOP_SCORE: f64 = 3.0;
+/// Top1 must beat top2 by this relative margin when both exist.
+pub(crate) const MIN_SCORE_GAP: f64 = 0.05;
 
 /// Reject queries that are not English keywords.
 ///

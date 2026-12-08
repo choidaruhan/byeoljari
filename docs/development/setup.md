@@ -34,10 +34,10 @@ Ensure `~/.local/bin` is on `PATH`, then verify:
 
 ```bash
 byeol version
-printf '{"prompt":"안녕?"}' | byeol hook --json
+byeol status
 ```
 
-The second command should return `"inject": false`.
+`status` should report the core skills as the only visible ones.
 
 ## Skill Library
 
@@ -67,7 +67,6 @@ See [Testing](testing.md) for the set list and current numbers.
 
 | Symptom | Check |
 |---|---|
-| `byeol: unknown command "hook"` | Install the current build, not an older binary |
 | Too many visible skills | Run `byeol hide`, then `byeol status` |
 
 ## Related Documents

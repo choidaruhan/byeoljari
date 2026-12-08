@@ -142,7 +142,7 @@ disable-model-invocation: true  # byeoljari
 CLI 파서는 직접 구현했다. `validate_args`가 허용 옵션/값 필요 옵션/위치 인자를 검사하고, 잘못된 입력은 exit code 2.
 
 **로깅**: `$XDG_DATA_HOME/byeoljari/`의 append-only JSONL.
-`queries.jsonl`(검색), `hook.jsonl`(hook 결정), `loads.jsonl`(로드/adoption), `last_hook.json`(상관용). `BYEOLJARI_NO_LOG=1`로 끄고, `BYEOLJARI_LOG_PROMPT=1`이면 hook 로그에 원문을 추가한다.
+`queries.jsonl`(검색), `loads.jsonl`(로드). `BYEOLJARI_NO_LOG=1`로 끈다.
 
 ### `eval.rs`
 
@@ -173,7 +173,7 @@ CLI 파서는 직접 구현했다. `validate_args`가 허용 옵션/값 필요 �
 | `heldout-en-30` | 100% | 100% | 100% |
 | `fresh3-en` | 65.0% | 80.0% | 90.0% |
 
-- 테스트: 79개 (search 47, hook 10, main 13, visibility 8, eval 1)
+- 테스트: 79개
 - `find` 응답: 약 20ms (380 스킬)
 - `heldout-ko-30` security: 0/3
 

@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::hook::{self, HookInput};
 use crate::search::{bm25_rank, load_skills};
 
 #[derive(Debug, Deserialize)]
@@ -113,49 +112,8 @@ pub fn unknown_expectations(cases: &[Case], roots: &[PathBuf]) -> Vec<String> {
     unknown
 }
 
-#[derive(Debug, Serialize)]
-pub struct GateResult {
-    pub total: usize,
-    pub injected: usize,
-    pub reasons: BTreeMap<String, usize>,
-}
-
-pub fn run_gate(cases: &[Case], roots: &[PathBuf]) -> GateResult {
-    let mut injected = 0;
-    let mut reasons = BTreeMap::new();
-    for case in cases {
-        let input = HookInput {
-            prompt: case.query.clone(),
-            ..HookInput::default()
-        };
-        let decision = hook::evaluate(&input, roots);
-        if decision.inject {
-            injected += 1;
-        } else if let Some(reason) = decision.reason {
-            *reasons.entry(format!("{reason:?}")).or_insert(0) += 1;
-        }
-    }
-    GateResult {
-        total: cases.len(),
-        injected,
-        reasons,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn gate_counts_smalltalk_as_skipped() {
-        let cases = vec![Case {
-            query: "안녕?".to_string(),
-            expected: Vec::new(),
-            domain: None,
-        }];
-        let gate = run_gate(&cases, &[]);
-        assert_eq!(gate.total, 1);
-        assert_eq!(gate.injected, 0);
-        assert_eq!(gate.reasons.get("Smalltalk"), Some(&1));
-    }
 }
