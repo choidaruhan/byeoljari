@@ -1046,6 +1046,23 @@ pub fn contains_token(s: &Skill, token: &str) -> bool {
     skill_contains(s, token)
 }
 
+/// Returns query units that no skill in `rows` contains in any field.
+/// Order follows the query; duplicates removed.
+pub fn missing_units(query: &str, rows: &[Skill]) -> Vec<String> {
+    let plan = build_query(query);
+    let mut out: Vec<String> = Vec::new();
+    for unit in &plan.units {
+        let covered = unit
+            .tokens
+            .iter()
+            .any(|(t, _)| rows.iter().any(|s| skill_contains(s, t)));
+        if !covered && !out.contains(&unit.word) {
+            out.push(unit.word.clone());
+        }
+    }
+    out
+}
+
 pub fn bm25_rank(query: &str, rows: &[Skill]) -> Vec<Hit> {
     let QueryPlan { weights, units } = build_query(query);
     if weights.is_empty() {
@@ -1701,6 +1718,36 @@ mod tests {
         let loaded = load_skill("flat", &[root.clone()]).unwrap();
         assert!(loaded.files.is_empty());
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    fn skill_row(id: &str, name: &str, description: &str) -> Skill {
+        Skill {
+            id: id.to_string(),
+            name: name.to_string(),
+            description: description.to_string(),
+            hidden: false,
+            file: PathBuf::from(format!("/tmp/{id}/SKILL.md")),
+            id_tokens: tokenize(&id.replace(['-', '_'], " ")).into_iter().collect(),
+            name_tokens: tokenize(name).into_iter().collect(),
+            alias_tokens: HashSet::new(),
+            desc_tokens: tokenize(description).into_iter().collect(),
+            desc_lower: description.to_lowercase(),
+        }
+    }
+
+    #[test]
+    fn missing_units_reports_words_no_skill_covers() {
+        let rows = vec![
+            skill_row("pdf", "pdf", "Extract text from PDF files."),
+            skill_row("pptx", "pptx", "Create PowerPoint presentations."),
+        ];
+        let missing = missing_units("helm pdf deployment", &rows);
+        assert!(missing.contains(&"helm".to_string()), "missing={missing:?}");
+        assert!(
+            missing.contains(&"deployment".to_string()),
+            "missing={missing:?}"
+        );
+        assert!(!missing.contains(&"pdf".to_string()), "missing={missing:?}");
     }
 }
 

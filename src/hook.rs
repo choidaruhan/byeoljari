@@ -92,11 +92,11 @@ const SMALLTALK: &[&str] = &[
 ];
 
 /// Minimum share of query words that must match a skill.
-const MIN_COVERAGE: f64 = 0.5;
+pub(crate) const MIN_COVERAGE: f64 = 0.5;
 /// Below this score the match is too weak to trust at 380+ skills.
-const MIN_TOP_SCORE: f64 = 3.0;
+pub(crate) const MIN_TOP_SCORE: f64 = 3.0;
 /// Top1 must beat top2 by this relative margin when both exist.
-const MIN_SCORE_GAP: f64 = 0.05;
+pub(crate) const MIN_SCORE_GAP: f64 = 0.05;
 const DEFAULT_MAX: usize = 3;
 const SEARCH_LIMIT: usize = 10;
 

@@ -2,6 +2,7 @@
 
 mod eval;
 mod hook;
+mod recommend;
 mod search;
 mod visibility;
 
@@ -31,6 +32,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "find" | "f" => run_find(rest),
+        "recommend" | "r" => run_recommend(rest),
         "load" | "l" => run_load(rest),
         "hook" => run_hook(rest),
         "hide" => run_hide(rest),
@@ -61,6 +63,7 @@ fn print_help() {
 
 usage:
   byeol find \"<task>\" [--limit 5] [--json] [--all] [--root <path>]...
+  byeol recommend \"<task>\" [--limit 5] [--root <path>]...
   byeol load <id> [--json] [--root <path>]...
   byeol hook [--agent <id>] [--max 3] [--json] [--root <path>]...
   byeol hide [--core \"a,b,c\"] [--dry-run] [--root <path>]...
@@ -157,6 +160,26 @@ fn core_from(args: &[String]) -> Vec<String> {
     }
 }
 
+fn positional_query(args: &[String], valued: &[&str]) -> String {
+    let mut parts = Vec::new();
+    let mut skip = false;
+    for (i, a) in args.iter().enumerate() {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if valued.contains(&a.as_str()) {
+            skip = i + 1 < args.len();
+            continue;
+        }
+        if a.starts_with("--") {
+            continue;
+        }
+        parts.push(a.clone());
+    }
+    parts.join(" ").trim().to_string()
+}
+
 fn run_find(args: &[String]) -> ExitCode {
     if let Err(e) = validate_args(
         args,
@@ -178,23 +201,7 @@ fn run_find(args: &[String]) -> ExitCode {
     let json_out = args.iter().any(|a| a == "--json");
     let roots = roots_from(args);
 
-    let mut query_parts = Vec::new();
-    let mut skip = false;
-    for (i, a) in args.iter().enumerate() {
-        if skip {
-            skip = false;
-            continue;
-        }
-        if a == "--limit" || a == "--root" {
-            skip = i + 1 < args.len();
-            continue;
-        }
-        if a.starts_with("--") {
-            continue;
-        }
-        query_parts.push(a.clone());
-    }
-    let query = query_parts.join(" ").trim().to_string();
+    let query = positional_query(args, &["--limit", "--root"]);
     if query.is_empty() {
         eprintln!("byeol find: missing query, e.g. byeol find \"fix a flaky test\"");
         return ExitCode::from(2);
@@ -267,6 +274,33 @@ fn run_find(args: &[String]) -> ExitCode {
             h.matched.iter().take(8).cloned().collect::<Vec<_>>().join(", ")
         );
     }
+    ExitCode::SUCCESS
+}
+
+fn run_recommend(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(args, &["--limit", "--root"], &["--limit", "--root"], true) {
+        eprintln!("byeol recommend: {e}");
+        return ExitCode::from(2);
+    }
+    let limit = match limit_from(args) {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("byeol recommend: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let roots = roots_from(args);
+    let query = positional_query(args, &["--limit", "--root"]);
+    if query.is_empty() {
+        eprintln!("byeol recommend: missing query, e.g. byeol recommend \"review jwt\"");
+        return ExitCode::from(2);
+    }
+
+    let started = std::time::Instant::now();
+    let rec = recommend::recommend(&query, limit, &roots);
+    let mut payload = recommend::to_json(&rec);
+    payload["took_ms"] = json!(started.elapsed().as_millis() as u64);
+    println!("{}", serde_json::to_string_pretty(&payload).unwrap());
     ExitCode::SUCCESS
 }
 
