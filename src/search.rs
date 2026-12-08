@@ -1046,6 +1046,20 @@ pub fn contains_token(s: &Skill, token: &str) -> bool {
     skill_contains(s, token)
 }
 
+/// Reject queries that are not English keywords.
+///
+/// The catalog and its labels are English, so a Korean prompt can only produce
+/// a bad match. Failing loudly lets the caller translate and retry.
+pub fn ensure_english(query: &str) -> Result<(), String> {
+    if query.trim().is_empty() {
+        return Err("missing query".to_string());
+    }
+    if query.chars().any(is_hangul) {
+        return Err("English keywords only — translate the task first.".to_string());
+    }
+    Ok(())
+}
+
 /// Returns query units that no skill in `rows` contains in any field.
 /// Order follows the query; duplicates removed.
 pub fn missing_units(query: &str, rows: &[Skill]) -> Vec<String> {
@@ -1733,6 +1747,33 @@ mod tests {
             desc_tokens: tokenize(description).into_iter().collect(),
             desc_lower: description.to_lowercase(),
         }
+    }
+
+    #[test]
+    fn english_query_passes() {
+        assert!(ensure_english("review jwt validation logic").is_ok());
+        assert!(ensure_english("PPT").is_ok());
+    }
+
+    #[test]
+    fn korean_query_is_rejected() {
+        let err = ensure_english("이 답변에 대한 의견을 정리해줘").unwrap_err();
+        assert_eq!(err, "English keywords only — translate the task first.");
+    }
+
+    #[test]
+    fn mixed_query_is_rejected() {
+        assert!(ensure_english("JWT 검증 리뷰").is_err());
+    }
+
+    #[test]
+    fn accented_latin_is_not_rejected() {
+        assert!(ensure_english("café menu design").is_ok());
+    }
+
+    #[test]
+    fn empty_query_is_rejected() {
+        assert!(ensure_english("   ").is_err());
     }
 
     #[test]

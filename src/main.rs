@@ -206,6 +206,10 @@ fn run_find(args: &[String]) -> ExitCode {
         eprintln!("byeol find: missing query, e.g. byeol find \"fix a flaky test\"");
         return ExitCode::from(2);
     }
+    if let Err(e) = search::ensure_english(&query) {
+        eprintln!("byeol find: {e}");
+        return ExitCode::from(2);
+    }
 
     let (rows, hits) = search(&query, if show_all { usize::MAX } else { limit }, &roots);
     let hidden = rows.iter().filter(|s| s.hidden).count();
@@ -293,6 +297,10 @@ fn run_recommend(args: &[String]) -> ExitCode {
     let query = positional_query(args, &["--limit", "--root"]);
     if query.is_empty() {
         eprintln!("byeol recommend: missing query, e.g. byeol recommend \"review jwt\"");
+        return ExitCode::from(2);
+    }
+    if let Err(e) = search::ensure_english(&query) {
+        eprintln!("byeol recommend: {e}");
         return ExitCode::from(2);
     }
 
