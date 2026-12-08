@@ -56,9 +56,8 @@ design.
 ## Evaluation
 
 ```bash
-cargo run -- eval --set cases
-cargo run -- eval --set no-skill --gate
-cargo run -- eval --set real-positive --gate
+cargo run -- eval --set dev-en
+cargo run -- eval --set real-en-40
 ```
 
 See [Testing](testing.md) for the set list and current numbers.

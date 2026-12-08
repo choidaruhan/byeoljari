@@ -37,13 +37,7 @@ cargo run -- eval --set heldout-en-30
 
 Metrics are precision@1, recall@3, and recall@5.
 
-## Gate Eval
-
-```bash
-cargo run -- eval --set no-skill --gate
-```
-
-Adoption metrics come from the query and load logs:
+## Adoption Logs
 
 ```bash
 cargo run -- stats
@@ -55,17 +49,15 @@ picks, and `loads` (how many skills were opened).
 
 Current baseline (2026-12-08):
 
-| Set | Injected | Target |
-|---|---:|---:|
-| `no-skill` (100) | 0% | < 5% |
-| `real-negative` (20) | 0% | 0% |
-| `real-positive` (20) | 55% | ≥ 50% (precision-first) |
+| Set | p@1 | r@3 | r@5 |
+|---|---:|---:|---:|
+| `real-en-40` | 72.5% | 95.0% | 97.5% |
 
 ## Rules
 
 - Do not edit `heldout-*` to make a result pass.
-- Do not copy held-out queries into `cases`; create new phrasings.
-- Keep `cases ∩ heldout` empty. A regression test should enforce this.
+- Do not copy held-out queries into `dev-en`; create new phrasings.
+- Keep `dev-en ∩ heldout-en` empty. A regression test should enforce this.
 - Treat `stats`/gate rates as directional until sample sizes grow.
 
 ## Adding a Case

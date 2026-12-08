@@ -68,7 +68,17 @@ fn char_len(s: &str) -> usize {
 }
 
 fn is_hangul(c: char) -> bool {
-    ('\u{AC00}'..='\u{D7A3}').contains(&c)
+    // Precomposed syllables, decomposed Jamo, compatibility Jamo, and the
+    // halfwidth forms. NFD text from macOS files arrives as decomposed Jamo.
+    matches!(
+        c,
+        '\u{AC00}'..='\u{D7A3}'
+            | '\u{1100}'..='\u{11FF}'
+            | '\u{3130}'..='\u{318F}'
+            | '\u{A960}'..='\u{A97F}'
+            | '\u{D7B0}'..='\u{D7FF}'
+            | '\u{FFA0}'..='\u{FFDC}'
+    )
 }
 
 fn is_vowel(c: char) -> bool {
@@ -1004,15 +1014,6 @@ mod tests {
         assert!(w.get("payment").copied().unwrap_or(0.0) < 1.0);
     }
 
-    fn expands(query: &str, token: &str) -> bool {
-        build_query(query)
-            .weights
-            .get(token)
-            .copied()
-            .unwrap_or(0.0)
-            > 0.0
-    }
-
     #[test]
     fn hit_exposes_coverage_and_best_field() {
         let rows = vec![fixture("security-audit", "security audit vulnerability")];
@@ -1387,6 +1388,19 @@ mod tests {
     fn korean_query_is_rejected() {
         let err = ensure_english("이 답변에 대한 의견을 정리해줘").unwrap_err();
         assert_eq!(err, "English keywords only — translate the task first.");
+    }
+
+    #[test]
+    fn decomposed_hangul_is_rejected() {
+        // NFD "검증": compatibility/decomposed Jamo, not a precomposed syllable.
+        let nfd = "JWT \u{1100}\u{1165}\u{11B8}";
+        let err = ensure_english(nfd).unwrap_err();
+        assert_eq!(err, "English keywords only — translate the task first.");
+    }
+
+    #[test]
+    fn compatibility_jamo_is_rejected() {
+        assert!(ensure_english("review \u{3131}\u{314F}").is_err());
     }
 
     #[test]

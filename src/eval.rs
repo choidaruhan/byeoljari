@@ -112,8 +112,3 @@ pub fn unknown_expectations(cases: &[Case], roots: &[PathBuf]) -> Vec<String> {
     unknown
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-}

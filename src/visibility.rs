@@ -138,9 +138,21 @@ pub fn git_root_of(path: &Path) -> Option<PathBuf> {
 /// interrupted run leaves the original intact.
 fn write_atomic(path: &Path, content: &str) -> std::io::Result<()> {
     let tmp = path.with_extension("byeol.tmp");
+    // Renaming replaces the inode, so the original mode has to be carried over
+    // or a 0600 skill file silently becomes 0644.
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path).ok().map(|m| m.permissions().mode())
+    };
     if let Err(e) = fs::write(&tmp, content) {
         let _ = fs::remove_file(&tmp);
         return Err(e);
+    }
+    #[cfg(unix)]
+    if let Some(mode) = mode {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(mode));
     }
     if let Err(e) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
@@ -344,6 +356,22 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn write_atomic_preserves_file_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_root();
+        let file = dir.join("SKILL.md");
+        fs::write(&file, "old").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+
+        write_atomic(&file, "new").unwrap();
+
+        let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "mode={mode:o}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn apply_skips_symlinked_skill_files() {
         let dir = std::env::temp_dir().join(format!("byeol-link-{}", std::process::id()));
@@ -494,9 +522,9 @@ mod tests {
         let original = "---\nname: flat\ndescription: flat skill\n---\n\n# flat\n";
         fs::write(&file, original).unwrap();
 
-        apply(&[root.clone()], false, &[]);
+        apply(std::slice::from_ref(&root), false, &[]);
         assert!(fs::read_to_string(&file).unwrap().contains("# byeoljari"));
-        apply(&[root.clone()], true, &[]);
+        apply(std::slice::from_ref(&root), true, &[]);
         assert_eq!(fs::read_to_string(&file).unwrap(), original);
 
         fs::remove_dir_all(root).unwrap();
@@ -519,7 +547,7 @@ mod tests {
         symlink(&real, dir.join("SKILL.md")).unwrap();
         let before = fs::read_to_string(&real).unwrap();
 
-        let result = apply(&[root.clone()], false, &[]);
+        let result = apply(std::slice::from_ref(&root), false, &[]);
         assert_eq!(result.changed, 0);
         assert_eq!(result.skipped_symlinks.len(), 1);
         assert_eq!(fs::read_to_string(&real).unwrap(), before);

@@ -83,22 +83,23 @@ agent translates the task before searching:
 
 ```
 user task
-  → skill-router asks for an English keyword query
+  → the model turns the task into English keywords
   → byeol discovers OpenCode skill roots and dedupes by ID (later root wins)
   → byeol find scores every effective skill
-       tokenize (KO particles, script boundaries, bigrams, alnum splits)
-       synonyms (KO ↔ EN; English by token, Korean by longest word prefix)
+       tokenize (English stems, plurals, alnum splits)
+       abbreviations (ppt → pptx, ui → design)
        IDF + id/name/alias/description weights + length normalization
-       coverage by query word (inflections, bigrams, synonyms)
-       phrase bonuses, translation demotion
+       coverage by query word (all words count)
+       generic marketing terms score zero, phrase bonuses
   → top 5 candidates
   → model judges, loads 0-2 with `byeol load <id>` or the host's skill tool
 ```
 
 | Module | Role |
 | --- | --- |
-| `src/search.rs` | root discovery, tokenizer, synonyms, IDF scoring, ranking |
+| `src/search.rs` | root discovery, tokenizer, IDF scoring, ranking |
 | `src/visibility.rs` | multi-root hide/restore, symlink safety, legacy migration |
+| `src/recommend.rs` | `recommend` JSON: candidates, gaps, ambiguity |
 | `src/eval.rs` | precision@1 / recall@3 / recall@5 |
 | `src/main.rs` | CLI |
 
@@ -195,7 +196,7 @@ Disable them for an A/B run with `BYEOLJARI_NO_ALIASES=1`.
 ## Development
 
 ```bash
-cargo test                                   # 62 tests
+cargo test                                   # 64 tests
 cargo run -- status                          # discovered roots and counts
 cargo run -- hide --dry-run                  # preview multi-root changes
 cargo run -- find "review jwt" --root ~/.agents/skills

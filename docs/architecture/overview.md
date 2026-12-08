@@ -39,10 +39,10 @@ Rust 2024. 런타임 의존성은 `serde`, `serde_json` 둘뿐이다. CLI 파서
 ## 3. 실행 흐름
 
 ```
-byeol find "다크모드 색이 이상해요"
+byeol find "dark mode colors contrast"
   → default_roots()      OpenCode 우선순위로 스킬 루트 수집
   → load_skills()        SKILL.md 파싱 → ID 중복 제거(뒤 루트 승리)
-  → build_query()        한국어→영어 동의어 확장 + 쿼리 단위 분해
+  → build_query()        영어 어간/약어 확장 + 쿼리 단위 분해
   → bm25_rank()          IDF 가중 필드 스코어링
   → top-N 출력            + queries.jsonl 로그
   → 모델 판단             byeol load <id> 또는 호스트 skill 도구
@@ -79,9 +79,7 @@ OpenCode와 동일한 우선순위(낮음→높음):
 
 | 처리 | 예 |
 |---|---|
-| 스크립트 경계 분리 | `PPT를` → `ppt`, `를` |
-| 조사 제거 | `테스트가` → `테스트` |
-| 한글 바이그램 | `코드베이스` → `코드`, `드베`, ... |
+| 소문자·구분자 정규화 | `docs/에` → `docs` |
 | 영어 어간 | `planning` → `plan`, `parsing` → `parse` |
 | 복수/과거형 | `vulnerabilities` → `vulnerability` |
 | 알파넘 분리 | `last30days` → `last`, `30`, `days` |
@@ -89,10 +87,8 @@ OpenCode와 동일한 우선순위(낮음→높음):
 **쿼리 계획 (`build_query`)**
 
 - `QueryUnit` 단위로 쿼리 단어를 분해
-- `SYNONYMS`: 한국어→영어 브리지 (약 160쌍)
-  - 한국어 키는 최장 접두사 매칭
-  - 영어 키는 완전 토큰 매칭
-- 강한 의도어 0.85 / 일반 0.55
+- `ABBREVIATIONS`: 영어 약어 13쌍 (`ppt` → pptx/slides 등)
+- `GENERIC_TERMS`: `best`, `practices` 같은 마케팅 단어는 점수를 못 받음
 - `security: ...` 형태의 capability label은 0.6 소프트 사전확률
 - 라벨은 coverage unit에 포함하지 않음
 
@@ -148,7 +144,7 @@ CLI 파서는 직접 구현했다. `validate_args`가 허용 옵션/값 필요 �
 
 - 지표: precision@1, recall@3, recall@5
 - 세트는 `include_str!`로 바이너리에 내장
-- 12개 세트, 총 630 케이스
+- 10개 세트, 총 420 케이스
 - `expect`는 단일 정답이 아니라 허용 가능한 스킬 집합
 - 설치되지 않은 기대 스킬은 경고
 
@@ -168,19 +164,17 @@ CLI 파서는 직접 구현했다. `validate_args`가 허용 옵션/값 필요 �
 
 | 세트 | p@1 | r@3 | r@5 |
 |---|---:|---:|---:|
-| `cases` (개발, 46) | 89.1% | 100% | 100% |
-| `heldout-ko-30` | 73.3% | 80.0% | 80.0% |
+| `real-en-40` | 72.5% | 95.0% | 97.5% |
 | `heldout-en-30` | 100% | 100% | 100% |
 | `fresh3-en` | 65.0% | 80.0% | 90.0% |
 
 - 테스트: 64개
 - `find` 응답: 약 20ms (380 스킬)
-- `heldout-ko-30` security: 0/3
 
 ## 7. 현재 한계
 
-- **lexical retrieval**: 번역이 나쁘면 검색도 나쁘다. 한국어 어휘 공백이 큼.
-- **r@5가 상한**: 정답이 top 5에 없으면 모델이 고를 수 없다. 한국어는 20%가 여기 해당.
+- **lexical retrieval**: 영어 번역이 나쁘면 검색도 나쁘다. 번역은 호스트 모델 몫이라 이 저장소에서 측정할 수 없다.
+- **r@5가 상한**: 정답이 top 5에 없으면 모델이 고를 수 없다. `real-en-40`에서 2.5%.
 - **피드백 루프 없음**: `find`의 top1만 기록하고, 모델이 실제로 `load`한 스킬은 기록하지 않는다.
 - **near-duplicate**: TDD 3종, 디자인 4종 같은 모호성.
 - **main.rs 비대**: 1,000줄에 CLI·로깅·stats·eval 로딩이 모두 있다.
@@ -191,7 +185,7 @@ CLI 파서는 직접 구현했다. `validate_args`가 허용 옵션/값 필요 �
 
 | 하려는 일 | 보는 곳 |
 |---|---|
-| 검색 품질 | `search.rs`의 `build_query` → `bm25_rank` → `SYNONYMS` |
+| 검색 품질 | `search.rs`의 `build_query` → `bm25_rank` |
 | 스킬 숨김/복원 | `visibility.rs`의 `hide`/`unhide`/`plan`/`apply` |
 | CLI 명령 추가 | `main.rs`의 `main` match + `validate_args` |
 | 평가 세트 추가 | `main.rs`의 `EVAL_SETS`/`eval_text` + `eval/` |

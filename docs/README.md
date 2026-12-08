@@ -17,9 +17,9 @@ this page is the documentation map.
 |---|---|
 | `byeol` | v0.3.2, Rust CLI |
 | Skill library | 380 skills, local-first |
-| M0 | Done for OpenCode (Claude deferred) |
-| Tests | 79 passing |
-| Gate | `no-skill` 0/100, `real-positive` 11/20 |
+| Surface | CLI only (no host adapter) |
+| Tests | 64 passing |
+| Real queries | `real-en-40` p@1 72.5%, r@5 97.5% |
 
 ## Start Here
 

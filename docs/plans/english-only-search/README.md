@@ -96,9 +96,14 @@ $ echo $?
 | `real-en-40` | 72.5% | 95.0% | 97.5% |
 
 The single r@5 miss is `research: mac mini hardware purchase local LLM memory
-bandwidth`: the catalog has no hardware-purchase skill, so serving
-`lab-hardware-cad` (3D-printed lab parts) would be a false match. Kept as a real
-gap.
+bandwidth`: `research` is installed but was outranked by `lab-hardware-cad`
+(3D-printed lab parts) and `get-available-resources`. This is a retrieval miss,
+not a missing capability.
+
+Caveat: the 40 cases are a hand-picked subset of the 61 unique English queries
+in `queries.jsonl`, chosen for a determinable correct answer. They are not the
+first 40, and they omit the ambiguous single-token probes (`reviews`, `parse`).
+Treat the numbers as a baseline, not as an unbiased sample.
 
 ## Verification
 

@@ -63,8 +63,8 @@ pub fn recommend(query: &str, limit: usize, roots: &[PathBuf]) -> Recommendation
             },
         })
         .collect();
-    passing.truncate(limit);
-
+    // The tie is computed before truncation: a caller asking for one result
+    // still needs to know that the top two were indistinguishable.
     let mut needs_clarification = Vec::new();
     if passing.len() >= 2 {
         let top = passing[0].score;
@@ -74,6 +74,7 @@ pub fn recommend(query: &str, limit: usize, roots: &[PathBuf]) -> Recommendation
             needs_clarification.push(passing[1].id.clone());
         }
     }
+    passing.truncate(limit);
 
     // An empty catalog is an environment problem, not a capability gap.
     let missing = if rows.is_empty() {
@@ -137,7 +138,7 @@ mod tests {
             "security audit",
             "Review code for OWASP vulnerabilities and input handling.",
         )]);
-        let rec = recommend("review owasp vulnerabilities", 5, &[root.clone()]);
+        let rec = recommend("review owasp vulnerabilities", 5, std::slice::from_ref(&root));
         assert_eq!(rec.recommended.len(), 1);
         assert_eq!(rec.recommended[0].id, "security-audit");
         assert!(matches!(rec.recommended[0].match_level, MatchLevel::Strong));
@@ -171,6 +172,21 @@ mod tests {
         ]);
         let rec = recommend("review", 2, &[root]);
         assert!(rec.recommended.len() <= 2);
+    }
+
+    #[test]
+    fn limit_one_still_reports_the_tie() {
+        let root = temp_root(&[
+            ("alpha-widget", "alpha widget", "Review widgets for defects."),
+            ("beta-widget", "beta widget", "Review widgets for defects."),
+        ]);
+        let rec = recommend("review widgets", 1, &[root]);
+        assert_eq!(rec.recommended.len(), 1, "rec={rec:?}");
+        assert_eq!(
+            rec.needs_clarification.len(),
+            2,
+            "tie must survive --limit 1: {rec:?}"
+        );
     }
 
     #[test]
