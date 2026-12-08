@@ -19,7 +19,7 @@ candidates at prompt time. The user does not need to know which skills exist.
 | 1. `Hit` gate features | Done | [Task 1](task-1-hit-features.md) |
 | 2. `byeol hook` + gate | Done | [Task 2](task-2-hook-gate.md) |
 | 3. Gate evaluation | Done | [Task 3](task-3-gate-eval.md) |
-| 4. OpenCode adapter | In progress | [Task 4](task-4-opencode-adapter.md) |
+| 4. OpenCode adapter | Done (verified) | [Task 4](task-4-opencode-adapter.md) |
 | 5. Claude adapter + metrics | Not started | [Task 5](task-5-claude-logs.md) |
 
 The V2 OpenCode hook (`session.hook("prompt")` + `instructions.entry`) was

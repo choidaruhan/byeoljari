@@ -17,7 +17,7 @@ this page is the documentation map.
 |---|---|
 | `byeol` | v0.3.2, Rust CLI |
 | Skill library | 380 skills, local-first |
-| M0 | Tasks 1–3 done; Task 4 adapter in progress |
+| M0 | Tasks 1–4 done; Task 5 next |
 | Tests | 75 passing |
 | Gate | `no-skill` 0/100, `real-positive` 11/20 |
 

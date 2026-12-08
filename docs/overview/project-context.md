@@ -34,7 +34,7 @@ relevant metadata is injected. The longer-term direction is a
 | Skill library | 380 skills in `~/.agents/skills` |
 | Tests | 75 passing |
 | M0 Task 1–3 | Implemented (Hit features, `byeol hook`, gate eval) |
-| M0 Task 4 | In progress (OpenCode adapter verified; full adapter installed) |
+| M0 Task 4 | Done (OpenCode hook verified 2026-12-08) |
 | M0 Task 5 | Not started (Claude Code adapter, load metrics) |
 
 Current routing baseline:
