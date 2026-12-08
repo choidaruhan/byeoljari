@@ -42,7 +42,7 @@ this page is the documentation map.
 
 ## Development
 
-- [Setup](development/setup.md) — build, install, OpenCode adapter, troubleshooting.
+- [Setup](development/setup.md) — build, install, troubleshooting.
 - [Testing and evaluation](development/testing.md) — test commands, eval sets,
   gate metrics, set hygiene.
 

@@ -12,7 +12,7 @@ updated: 2026-12-08
 - Rust stable with edition 2024 support.
 - `cargo` on `PATH`.
 - Optional: `npx skills` for installing a skill library.
-- Optional: OpenCode 2.4.5+ for the prompt hook.
+- Optional: any agent with a shell (the CLI is the product surface).
 
 ## Build and Test
 
@@ -53,17 +53,6 @@ byeol status
 `byeol hide` edits `SKILL.md` frontmatter. Symlinked skill files are skipped by
 design.
 
-## OpenCode Adapter
-
-```bash
-mkdir -p ~/.config/opencode/plugins
-ln -sf "$PWD/adapters/opencode/byeol-skills.js" \
-  ~/.config/opencode/plugins/byeol-skills.js
-```
-
-The adapter calls `byeol hook` on each prompt and writes a `byeol-skills`
-instruction entry. See [the adapter README](../../adapters/opencode/README.md).
-
 ## Evaluation
 
 ```bash
@@ -79,9 +68,7 @@ See [Testing](testing.md) for the set list and current numbers.
 | Symptom | Check |
 |---|---|
 | `byeol: unknown command "hook"` | Install the current build, not an older binary |
-| Adapter does nothing | `byeol` on `PATH`, plugin symlink, OpenCode log |
 | Too many visible skills | Run `byeol hide`, then `byeol status` |
-| Hook times out | Check `~/.local/share/byeoljari/opencode-skills.log` |
 
 ## Related Documents
 

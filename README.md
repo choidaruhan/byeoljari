@@ -50,6 +50,7 @@ Override discovery with a path list in `BYEOLJARI_SKILLS` or repeatable
 ```bash
 byeol find "refactor 300 line function split simplify" --limit 5
 byeol load security-audit      # print the chosen skill body + base dir + files
+byeol recommend "review jwt validation logic"   # candidates + gaps, machine-readable
 byeol find "review jwt" --root ~/team-skills   # extra or override roots
 byeol hide --dry-run   # preview every file that would change
 byeol hide             # hide all but the core skills, in every root
@@ -64,8 +65,9 @@ agent-specific skill tool, so the same workflow runs in OpenCode, Claude Code,
 Codex, or any agent with a shell:
 
 ```text
-Before non-trivial tasks: byeol find "<english keywords>" --limit 5.
-If a skill fits: byeol load <id> and follow it. Load at most 2.
+Before a task, ask yourself: "Is there a skill for this?"
+If yes, byeol find "<task in English>" --limit 5, then byeol load <id>. At most 2.
+If no match, proceed without a skill.
 ```
 
 **Search in English keywords.** The skill descriptions are English, so the
