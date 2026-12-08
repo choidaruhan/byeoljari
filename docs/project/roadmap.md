@@ -1,3 +1,10 @@
+---
+title: Roadmap
+type: plan
+status: approved
+updated: 2026-12-08
+---
+
 # 로드맵
 
 > 북극성은 **Universal Skill Engine(USE)**이지만, 구현은 **로컬 Skill 하나**에서 시작한다. 각 단계는 이전 단계의 가정을 측정으로 통과한 뒤에만 진행한다.
@@ -42,13 +49,14 @@
 - 원격 검색, 자동 설치, SQLite, daemon, MCP, 다중 Skill 조합, 자동 로드
 
 **Exit criteria:**
-- `no-skill` 오탐률 < 5%
-- `cases` 주입률 > 90%, load-after-inject > 60%
+- `no-skill` 오탐률 < 5% (현재 0/100)
+- `real-positive` 주입률 ≥ 50%, `real-negative` 오탐률 0% (precision-first)
+- load-after-inject > 60% (M0 후반)
 - hook p95 < 100ms (380 스킬)
 - 기존 `cases`/`heldout` 회귀 없음
 - OpenCode/Claude에서 사용자가 스킬을 몰라도 작업 가능
 
-상세: [`plans/2026-12-08-m0-invisible-router.md`](./plans/2026-12-08-m0-invisible-router.md)
+상세: [`M0 Invisible Router`](../plans/m0-invisible-router/README.md)
 
 ## 3. M1 — Local Catalog + Provenance
 
@@ -152,7 +160,7 @@
 | 세트 | p@1 | r@5 |
 |---|---:|---:|
 | `cases` | 89.1% | 100% |
-| `heldout-ko-30` | 70.0% | 80.0% |
+| `heldout-ko-30` | 73.3% | 80.0% |
 | `heldout-en-30` | 100% | 100% |
 | `fresh3-en` | 65.0% | 90.0% |
 

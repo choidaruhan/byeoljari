@@ -1,6 +1,13 @@
+---
+title: Universal Skill Engine
+type: design
+status: draft
+updated: 2026-12-08
+---
+
 # Universal Skill Engine (USE) — 설계 비전
 
-> **Status: Proposed (북극성).** 구현 명세가 아니다. 현재 구현은 [`../architecture.md`](../architecture.md), 지금 할 일은 [`../plans/2026-12-08-m0-invisible-router.md`](../plans/2026-12-08-m0-invisible-router.md)를 본다.
+> **Status: Proposed (북극성).** 구현 명세가 아니다. 현재 구현은 [`../architecture/overview.md`](../architecture/overview.md), 지금 할 일은 [`../plans/m0-invisible-router/README.md`](../plans/m0-invisible-router/README.md)를 본다.
 
 ## 1. 한 줄 정의
 
@@ -180,7 +187,7 @@ TypeScript monorepo로 전체를 재작성하지 않는다. 기존 Rust 자산�
 | M5 | Trust & safety |
 | M6 | Capability 확장 (kind/transport) |
 
-상세: [`../roadmap.md`](../roadmap.md)
+상세: [`Roadmap`](../project/roadmap.md)
 
 ## 13. 열린 질문
 

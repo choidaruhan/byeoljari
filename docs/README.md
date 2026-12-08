@@ -1,42 +1,83 @@
-# byeoljari 문서
+---
+title: Documentation
+type: overview
+status: approved
+updated: 2026-12-08
+---
 
-이 디렉터리는 **현재 무엇이 구현되어 있고, 무엇을 왜 만들 것인가**의 단일 진입점이다. 코드가 바뀌면 관련 문서를 같이 갱신한다.
+# byeoljari Documentation
 
-## 한 줄 상태
+This directory is the entry point for **what is implemented, what is planned,
+and why**. The root [README](../README.md) is the user-facing introduction;
+this page is the documentation map.
 
-| 구분 | 내용 |
+## Current State
+
+| Item | State |
 |---|---|
-| **현재** | 로컬 스킬 검색/숨김/로드 CLI `byeol` v0.3.2 (Rust) |
-| **다음** | `.agents/skills`에 스킬을 두면 관련 있을 때만 자동 추천하는 **M0 Invisible Router** |
-| **북극성** | 어떤 Agent에서든 동작하는 **Universal Skill Engine (USE)** |
+| `byeol` | v0.3.2, Rust CLI |
+| Skill library | 380 skills, local-first |
+| M0 | Tasks 1–3 done; Task 4 adapter in progress |
+| Tests | 75 passing |
+| Gate | `no-skill` 0/100, `real-positive` 11/20 |
 
-## 읽는 순서
+## Start Here
 
-1. [`architecture.md`](./architecture.md) — 지금 구현된 것 (as-is)
-2. [`roadmap.md`](./roadmap.md) — M0~M6 단계와 결정 게이트
-3. [`rules.md`](./rules.md) — 불변 규칙, 평가 위생, 보안 경계
-4. [`plans/2026-12-08-m0-invisible-router.md`](./plans/2026-12-08-m0-invisible-router.md) — **지금 할 일**
-5. [`design/2026-12-08-universal-skill-engine.md`](./design/2026-12-08-universal-skill-engine.md) — 장기 비전
-6. [`plans/2026-12-08-retrieval-quality.md`](./plans/2026-12-08-retrieval-quality.md) — 검색 품질/피드백 초안 (보류)
+| If you need to… | Read |
+|---|---|
+| Understand the project and its constraints | [Project context](overview/project-context.md) |
+| Understand the current implementation | [Architecture overview](architecture/overview.md) |
+| Know what comes next | [Roadmap](project/roadmap.md) |
+| Know the rules before changing code | [Rules](rules.md) |
+| See the current work | [M0 plan](plans/m0-invisible-router/README.md) |
 
-## 문서 상태
+## Architecture
 
-| 문서 | 상태 | 의미 |
-|---|---|---|
-| `architecture.md` | Living | 구현이 바뀌면 갱신 |
-| `roadmap.md` | Living | 단계/게이트 변경 시 갱신 |
-| `rules.md` | Living | 규칙 추가/변경 시 갱신 |
-| `plans/2026-12-08-m0-invisible-router.md` | Proposed | 승인 후 구현 |
-| `design/2026-12-08-universal-skill-engine.md` | Proposed | 북극성, 구현 아님 |
-| `plans/2026-12-08-retrieval-quality.md` | Draft v1 | 보류, 일부 수정 필요 |
+- [Architecture overview](architecture/overview.md) — components, data flow,
+  modules, current limits.
+- [ADR-0001: Keep the core in Rust](architecture/decisions/0001-rust-core.md)
+- [ADR-0002: Local-first M0](architecture/decisions/0002-local-first-m0.md)
+- [ADR-0003: Recommend metadata, do not auto-load](architecture/decisions/0003-recommend-only.md)
+- [ADR-0004: Separate kind from transport](architecture/decisions/0004-kind-vs-transport.md)
 
-## 지금 결정할 것
+## Development
 
-- **M0 범위 승인**: 로컬 전용 + OpenCode/Claude hook + relevance gate. 원격/DB/daemon 없음.
-- **OpenCode adapter 허용**: OpenCode의 native hook은 JS/TS 플러그인만 지원한다. 코어는 Rust로 두고, 어댑터만 얇은 JS shim으로 두는 것을 허용하는가?
-- **주입 정책**: 최대 3개, 메타데이터(id + 한 줄 설명)만. 본문은 `byeol load` 시점에만.
+- [Setup](development/setup.md) — build, install, OpenCode adapter, troubleshooting.
+- [Testing and evaluation](development/testing.md) — test commands, eval sets,
+  gate metrics, set hygiene.
 
-## 관련 문서
+## Project
 
-- [`../README.md`](../README.md) — 사용자용 소개/설치/사용법
-- [`../CHANGELOG.md`](../CHANGELOG.md) — 릴리스 노트
+- [Roadmap](project/roadmap.md) — M0–M6, decision gates, current baseline.
+- [Changelog](../CHANGELOG.md) — release history.
+
+## Plans
+
+- [Plan index](plans/README.md)
+- [M0 — Invisible Router](plans/m0-invisible-router/README.md) — current work.
+  - [Task 1: Hit gate features](plans/m0-invisible-router/task-1-hit-features.md)
+  - [Task 2: hook and relevance gate](plans/m0-invisible-router/task-2-hook-gate.md)
+  - [Task 3: gate evaluation](plans/m0-invisible-router/task-3-gate-eval.md)
+  - [Task 4: OpenCode adapter](plans/m0-invisible-router/task-4-opencode-adapter.md)
+  - [Task 5: Claude adapter and metrics](plans/m0-invisible-router/task-5-claude-logs.md)
+
+## Design
+
+- [Universal Skill Engine](design/universal-skill-engine.md) — north-star design.
+  Proposed, not implemented.
+
+## Rules
+
+- [Rules](rules.md) — product invariants, engineering constraints, eval hygiene,
+  security boundaries, and decision index.
+
+## Archive
+
+- [Retrieval quality v1](archive/2026-12-08-retrieval-quality-v1.md) — deprecated
+  draft, kept for history. Current work is the M0 plan.
+
+## Maintenance
+
+Update the affected page when behavior, interfaces, architecture, configuration,
+or evaluation changes. Keep one authoritative page per fact and link to it
+instead of copying it. Run the documentation validator after structural changes.

@@ -1,6 +1,13 @@
+---
+title: Architecture Overview
+type: architecture
+status: approved
+updated: 2026-12-08
+---
+
 # 아키텍처 (As-Is)
 
-> 현재 구현된 `byeoljari` v0.3.2의 구조. 미래 설계는 [`design/2026-12-08-universal-skill-engine.md`](./design/2026-12-08-universal-skill-engine.md)를 본다.
+> 현재 구현된 `byeoljari` v0.3.2의 구조. 미래 설계는 [`Universal Skill Engine`](../design/universal-skill-engine.md)을 본다.
 
 ## 1. 한 줄 정의
 
@@ -161,11 +168,11 @@ CLI 파서는 직접 구현했다. `validate_args`가 허용 옵션/값 필요 �
 | 세트 | p@1 | r@3 | r@5 |
 |---|---:|---:|---:|
 | `cases` (개발, 46) | 89.1% | 100% | 100% |
-| `heldout-ko-30` | 70.0% | 80.0% | 80.0% |
+| `heldout-ko-30` | 73.3% | 80.0% | 80.0% |
 | `heldout-en-30` | 100% | 100% | 100% |
 | `fresh3-en` | 65.0% | 80.0% | 90.0% |
 
-- 테스트: 62개 (search 45, main 9, visibility 8)
+- 테스트: 75개 (search 47, hook 10, main 9, visibility 8, eval 1)
 - `find` 응답: 약 20ms (380 스킬)
 - `heldout-ko-30` security: 0/3
 
@@ -187,10 +194,11 @@ CLI 파서는 직접 구현했다. `validate_args`가 허용 옵션/값 필요 �
 | 스킬 숨김/복원 | `visibility.rs`의 `hide`/`unhide`/`plan`/`apply` |
 | CLI 명령 추가 | `main.rs`의 `main` match + `validate_args` |
 | 평가 세트 추가 | `main.rs`의 `EVAL_SETS`/`eval_text` + `eval/` |
-| 자동 추천 (M0) | `plans/2026-12-08-m0-invisible-router.md` |
+| 자동 추천 (M0) | `../plans/m0-invisible-router/README.md` |
 
 ## 9. 관련 문서
 
-- [`roadmap.md`](./roadmap.md)
-- [`rules.md`](./rules.md)
-- [`plans/2026-12-08-m0-invisible-router.md`](./plans/2026-12-08-m0-invisible-router.md)
+- [Roadmap](../project/roadmap.md)
+- [Rules](../rules.md)
+- [M0 plan](../plans/m0-invisible-router/README.md)
+- [Universal Skill Engine](../design/universal-skill-engine.md)

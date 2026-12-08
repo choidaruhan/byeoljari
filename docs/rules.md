@@ -1,3 +1,10 @@
+---
+title: Rules
+type: reference
+status: approved
+updated: 2026-12-08
+---
+
 # 규칙과 결정
 
 > 이 문서는 취향이 아니라 **깨면 안 되는 제약**이다. 예외가 필요하면 먼저 이 문서를 고치고, 그 이유를 결정 로그에 남긴다.
@@ -62,20 +69,16 @@
 4. **코드 식별자는 영어, 설명은 한국어.** 파일명은 kebab-case.
 5. **결정 로그.** 아래 표에 날짜/결정/이유를 한 줄로 남긴다.
 
-## 6. 결정 로그
+## 6. 결정 기록
 
-| 날짜 | 결정 | 이유 |
-|---|---|---|
-| 2026-12-08 | Core는 Rust 유지, TS 재작성 금지 | 기존 검색/평가/바이너리 자산. TS는 adapter로 한정 |
-| 2026-12-08 | M0는 로컬 전용 | "Invisible" UX를 원격/DB보다 먼저 검증 |
-| 2026-12-08 | 원격은 background sync | task-time 네트워크 의존과 지연 제거 |
-| 2026-12-08 | Execution Planner 만들지 않음 | Agent가 이미 planner. two-planner 충돌 방지 |
-| 2026-12-08 | MCP는 kind가 아니라 transport | Skill(지침)과 Tool(호출)의 실행 모델 분리 |
-| 2026-12-08 | 추천은 메타데이터만 | 토큰 절감 + 프롬프트 인젝션 표면 축소 |
-| 2026-12-08 | `heldout` 수정 금지 | 측정 신뢰도 유지 |
-| 2026-12-08 | OpenCode first, universal by contract | 주력 Agent는 OpenCode. Core는 host-agnostic, adapter만 host별 |
-| 2026-12-08 | Active 기본값은 전체, archive는 opt-in | "무제한 설치 → 알아서" 목표. 노이즈는 측정 후 축소 |
-| 2026-12-08 | 프롬프트 원문 로그는 opt-in | metrics는 항상, debug_prompts는 로컬 opt-in |
+Consequential decisions are recorded as ADRs under
+[`architecture/decisions/`](./architecture/decisions/). Routine choices stay in
+the plan or commit that carries them.
+
+- [ADR-0001: Keep the core in Rust](./architecture/decisions/0001-rust-core.md)
+- [ADR-0002: Local-first M0, remote as background sync](./architecture/decisions/0002-local-first-m0.md)
+- [ADR-0003: Recommend metadata, do not auto-load](./architecture/decisions/0003-recommend-only.md)
+- [ADR-0004: Separate capability kind from transport](./architecture/decisions/0004-kind-vs-transport.md)
 
 ## 7. 금지 목록 (Anti-goals)
 

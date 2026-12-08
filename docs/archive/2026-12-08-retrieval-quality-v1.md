@@ -1,7 +1,14 @@
+---
+title: "Retrieval Quality v1"
+type: plan
+status: deprecated
+updated: 2026-12-08
+---
+
 # 검색 품질 + 피드백 루프 구현 계획 (v1, 초안)
 
 > **Status: Draft v1 — 구현 승인되지 않음.**
-> 현재 진행할 작업은 [`2026-12-08-m0-invisible-router.md`](./2026-12-08-m0-invisible-router.md)다.
+> 현재 진행할 작업은 [`M0 Invisible Router`](../plans/m0-invisible-router/README.md)다.
 >
 > 2026-12-08 리뷰에서 확인된 수정 사항:
 > - Task 3은 `heldout-ko-30`의 쿼리를 `cases`에 복사하면 안 된다(오염). 새 표현으로 바꿔야 한다.

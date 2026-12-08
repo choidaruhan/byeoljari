@@ -233,11 +233,11 @@ The original JavaScript implementation is kept under `js/` for reference.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) — what is implemented today
-- [Roadmap](docs/roadmap.md) — M0–M6 and decision gates
+- [Architecture](docs/architecture/overview.md) — what is implemented today
+- [Roadmap](docs/project/roadmap.md) — M0–M6 and decision gates
 - [Rules](docs/rules.md) — invariants, eval hygiene, security boundaries
-- [M0 plan](docs/plans/2026-12-08-m0-invisible-router.md) — current work
-- [Universal Skill Engine](docs/design/2026-12-08-universal-skill-engine.md) — north star
+- [M0 plan](docs/plans/m0-invisible-router/README.md) — current work
+- [Universal Skill Engine](docs/design/universal-skill-engine.md) — north star
 
 ## Changelog
 
