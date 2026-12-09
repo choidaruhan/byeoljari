@@ -5,6 +5,11 @@
 // Storage and CLI wiring land in later steps; drop this once they use the helpers.
 #![allow(dead_code)]
 
+use std::io::Write;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
 /// Collapse runs of whitespace and lowercase, so the same query has one key.
 pub fn normalize_query(q: &str) -> String {
     q.split_whitespace()
@@ -70,9 +75,356 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m as u32, d as u32)
 }
 
+/// One logged search run, as read back from `queries.jsonl`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Event {
+    pub event_id: String,
+    pub query_key: String,
+    pub query_norm: String,
+    pub command: String,
+    pub query: String,
+    pub results: usize,
+    pub top1: Option<String>,
+    pub top1_score: Option<f64>,
+    pub top5: Vec<String>,
+    pub legacy: bool,
+}
+
+/// One human judgement, as stored in `labels.jsonl`.
+///
+/// Defaults keep hand-written and older lines loadable: only the identity and
+/// verdict fields are required.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Label {
+    pub label_id: String,
+    pub event_id: String,
+    pub query_key: String,
+    pub query_norm: String,
+    pub query: String,
+    pub command: String,
+    pub verdict: String,
+    pub issue: Option<String>,
+    #[serde(default = "default_scope")]
+    pub scope: String,
+    #[serde(default)]
+    pub expected_skills: Vec<String>,
+    #[serde(default)]
+    pub observed_top5: Vec<String>,
+    #[serde(default)]
+    pub evaluator: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub judged_at: String,
+}
+
+fn default_scope() -> String {
+    "event".into()
+}
+
+/// Wire shape of a `queries.jsonl` line; every field but `query` is additive.
+#[derive(Deserialize)]
+struct RawEvent {
+    query: String,
+    #[serde(default)]
+    event_id: Option<String>,
+    #[serde(default)]
+    command: Option<String>,
+    #[serde(default)]
+    query_key: Option<String>,
+    #[serde(default)]
+    query_norm: Option<String>,
+    #[serde(default)]
+    results: usize,
+    #[serde(default)]
+    top1: Option<String>,
+    #[serde(default)]
+    top1_score: Option<f64>,
+    #[serde(default)]
+    top5: Vec<String>,
+}
+
+/// Read `queries.jsonl`, skipping broken lines. Returns `(events, invalid)`.
+///
+/// Rows without `event_id` or `command` predate those fields: they get a stable
+/// synthesized id derived from the raw line, so labels can still attach without
+/// rewriting the log.
+pub fn read_events(path: &Path) -> (Vec<Event>, usize) {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let mut events = Vec::new();
+    let mut invalid = 0;
+    // Occurrence of each legacy raw line, so duplicates still get distinct ids.
+    let mut seen: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for raw_line in text.lines() {
+        let raw: RawEvent = match serde_json::from_str(raw_line) {
+            Ok(raw) => raw,
+            Err(_) => {
+                invalid += 1;
+                continue;
+            }
+        };
+        let legacy = raw.event_id.is_none() || raw.command.is_none();
+        let (event_id, query_key) = match (&raw.event_id, &raw.command) {
+            (Some(event_id), Some(command)) => {
+                let key = raw
+                    .query_key
+                    .clone()
+                    .unwrap_or_else(|| query_key(Some(command), &raw.query));
+                (event_id.clone(), key)
+            }
+            _ => {
+                let occurrence = seen.entry(raw_line).or_insert(0);
+                let event_id = format!("legacy-{:016x}-{}", fnv1a64(raw_line), *occurrence);
+                *occurrence += 1;
+                (event_id, query_key(raw.command.as_deref(), &raw.query))
+            }
+        };
+        let command = raw.command.clone().unwrap_or_else(|| "legacy".into());
+        let query_norm = raw
+            .query_norm
+            .clone()
+            .unwrap_or_else(|| normalize_query(&raw.query));
+        events.push(Event {
+            event_id,
+            query_key,
+            query_norm,
+            command,
+            query: raw.query,
+            results: raw.results,
+            top1: raw.top1,
+            top1_score: raw.top1_score,
+            top5: raw.top5,
+            legacy,
+        });
+    }
+    (events, invalid)
+}
+
+/// Check that a verdict carries exactly the issue the matrix allows.
+///
+/// `good`/`bad` also need at least one expected skill; the other verdicts may
+/// have an empty expected set.
+pub fn validate_label(
+    verdict: &str,
+    issue: Option<&str>,
+    expected: &[String],
+) -> Result<(), String> {
+    let allowed: Option<&[&str]> = match verdict {
+        "good" | "uncertain" => None,
+        "bad" => Some(&["retrieval_failure", "ranking_failure"]),
+        "unanswerable" => Some(&["catalog_gap"]),
+        "ambiguous" => Some(&["ambiguous_query"]),
+        other => return Err(format!("unknown verdict \"{other}\"")),
+    };
+    match (allowed, issue) {
+        (None, None) => {}
+        (None, Some(issue)) => {
+            return Err(format!(
+                "verdict \"{verdict}\" must not have an issue (got \"{issue}\")"
+            ));
+        }
+        (Some(_), None) => {
+            return Err(format!("verdict \"{verdict}\" needs an issue"));
+        }
+        (Some(allowed), Some(issue)) if !allowed.contains(&issue) => {
+            return Err(format!(
+                "verdict \"{verdict}\" does not accept issue \"{issue}\" (expected one of: {})",
+                allowed.join(", ")
+            ));
+        }
+        (Some(_), Some(_)) => {}
+    }
+    if matches!(verdict, "good" | "bad") && expected.is_empty() {
+        return Err(format!(
+            "verdict \"{verdict}\" needs at least one expected skill"
+        ));
+    }
+    Ok(())
+}
+
+/// Read `labels.jsonl`, skipping broken lines. Returns `(labels, invalid)`.
+pub fn read_labels(path: &Path) -> (Vec<Label>, usize) {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let mut labels = Vec::new();
+    let mut invalid = 0;
+    for line in text.lines() {
+        match serde_json::from_str(line) {
+            Ok(label) => labels.push(label),
+            Err(_) => invalid += 1,
+        }
+    }
+    (labels, invalid)
+}
+
+/// Append one label as a single line, never rewriting what is already there.
+///
+/// The line is serialized up front and written with one `write_all` so
+/// concurrent writers cannot interleave halves of a JSON object.
+pub fn append_label(path: &Path, label: &Label) -> std::io::Result<()> {
+    let line = serde_json::to_string(label).map_err(std::io::Error::other)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    let mut bytes = line.into_bytes();
+    bytes.push(b'\n');
+    file.write_all(&bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn event(event_id: &str, command: &str, query: &str) -> Event {
+        Event {
+            event_id: event_id.into(),
+            query_key: query_key(Some(command), query),
+            query_norm: normalize_query(query),
+            command: command.into(),
+            query: query.into(),
+            results: 1,
+            top1: Some("a".into()),
+            top1_score: Some(1.0),
+            top5: vec!["a".into(), "b".into()],
+            legacy: false,
+        }
+    }
+
+    fn label(event_id: &str, verdict: &str, issue: Option<&str>, skills: &[&str]) -> Label {
+        Label {
+            label_id: format!("l-{event_id}"),
+            event_id: event_id.into(),
+            query_key: query_key(Some("find"), "review jwt"),
+            query_norm: "review jwt".into(),
+            query: "review jwt".into(),
+            command: "find".into(),
+            verdict: verdict.into(),
+            issue: issue.map(str::to_string),
+            scope: "event".into(),
+            expected_skills: skills.iter().map(|s| s.to_string()).collect(),
+            observed_top5: vec![],
+            evaluator: "tester".into(),
+            note: String::new(),
+            judged_at: "2026-12-09T00:00:00Z".into(),
+        }
+    }
+
+    fn scope_label(event_id: &str, verdict: &str, issue: &str, skills: &[&str]) -> Label {
+        let mut l = label(event_id, verdict, Some(issue), skills);
+        l.scope = "group".into();
+        l
+    }
+
+    #[test]
+    fn read_events_synthesizes_stable_legacy_ids() {
+        let dir = std::env::temp_dir().join(format!("byeol-label-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("q.jsonl");
+        std::fs::write(
+            &path,
+            "{\"query\":\"review jwt\",\"results\":0,\"top1\":null}\n\
+             {\"query\":\"review jwt\",\"results\":0,\"top1\":null}\n",
+        )
+        .unwrap();
+        let (events, invalid) = read_events(&path);
+        assert_eq!(invalid, 0);
+        assert_eq!(events.len(), 2);
+        assert_ne!(events[0].event_id, events[1].event_id);
+        assert_eq!(events[0].query_key, events[1].query_key);
+        assert_eq!(events[0].query_norm, "review jwt");
+        assert!(events[0].legacy);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn read_events_skips_broken_lines() {
+        let dir = std::env::temp_dir().join(format!("byeol-label-broken-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("q.jsonl");
+        std::fs::write(
+            &path,
+            "not json\n{\"query\":\"ok\",\"results\":1,\"top1\":\"a\"}\n",
+        )
+        .unwrap();
+        let (events, invalid) = read_events(&path);
+        assert_eq!(invalid, 1);
+        assert_eq!(events.len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn validate_label_enforces_the_matrix() {
+        assert!(validate_label("good", None, &["a".into()]).is_ok());
+        assert!(validate_label("good", Some("ranking_failure"), &["a".into()]).is_err());
+        assert!(validate_label("bad", Some("retrieval_failure"), &["a".into()]).is_ok());
+        assert!(validate_label("bad", None, &["a".into()]).is_err());
+        assert!(validate_label("unanswerable", Some("catalog_gap"), &[]).is_ok());
+        assert!(validate_label("unanswerable", Some("ranking_failure"), &[]).is_err());
+        assert!(validate_label("ambiguous", Some("ambiguous_query"), &[]).is_ok());
+        assert!(validate_label("uncertain", None, &[]).is_ok());
+        assert!(
+            validate_label("good", None, &[]).is_err(),
+            "good needs expected_skills"
+        );
+    }
+
+    #[test]
+    fn append_label_writes_one_json_line_and_reads_back() {
+        let dir = std::env::temp_dir().join(format!("byeol-label-write-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("labels.jsonl");
+        let l = label("q-1-2", "good", None, &["a"]);
+        append_label(&path, &l).unwrap();
+        append_label(&path, &l).unwrap();
+        let (labels, invalid) = read_labels(&path);
+        assert_eq!(invalid, 0);
+        assert_eq!(labels.len(), 2);
+        assert_eq!(labels[0], l);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn concurrent_appends_keep_every_line_intact() {
+        let dir =
+            std::env::temp_dir().join(format!("byeol-label-concurrent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("labels.jsonl");
+        let mut handles = Vec::new();
+        for t in 0..4 {
+            let path = path.clone();
+            handles.push(std::thread::spawn(move || {
+                for i in 0..25 {
+                    let l = label(&format!("q-{t}-{i}"), "good", None, &["a"]);
+                    append_label(&path, &l).unwrap();
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        let (labels, invalid) = read_labels(&path);
+        assert_eq!(invalid, 0, "no torn lines");
+        assert_eq!(labels.len(), 100);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn label_defaults_fill_missing_optional_fields() {
+        let line = "{\"label_id\":\"l-1\",\"event_id\":\"q-1-2\",\
+                    \"query_key\":\"find:0\",\"query_norm\":\"review jwt\",\
+                    \"query\":\"review jwt\",\"command\":\"find\",\"verdict\":\"uncertain\"}";
+        let l: Label = serde_json::from_str(line).unwrap();
+        assert_eq!(l.scope, "event");
+        assert_eq!(l.issue, None);
+        assert!(l.expected_skills.is_empty());
+        assert!(l.observed_top5.is_empty());
+        assert_eq!(l.evaluator, "");
+        assert_eq!(l.note, "");
+        assert_eq!(l.judged_at, "");
+    }
 
     #[test]
     fn normalize_collapses_case_and_whitespace() {
@@ -112,4 +464,3 @@ mod tests {
         assert_eq!(utc_rfc3339(1796788719), "2026-12-09T03:58:39Z");
     }
 }
-
