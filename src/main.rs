@@ -735,10 +735,18 @@ fn log_entry(
 ) -> serde_json::Value {
     let top5: Vec<&str> = pairs.iter().take(5).map(|(id, _)| id.as_str()).collect();
     let scores: Vec<f64> = pairs.iter().take(5).map(|(_, s)| round_score(*s)).collect();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let event_id = label::new_event_id(nanos, std::process::id());
     json!({
         "ts": ts,
         "command": command,
         "query": query,
+        "event_id": event_id,
+        "query_key": label::query_key(Some(command), query),
+        "query_norm": label::normalize_query(query),
         "results": pairs.len(),
         "top1": pairs.first().map(|(id, _)| id.clone()),
         "top1_score": pairs.first().map(|(_, s)| round_score(*s)),
@@ -1246,6 +1254,18 @@ mod tests {
         assert_eq!(entry["top1_score"].as_f64(), Some(12.35));
         assert_eq!(entry["scores"], json!([12.35, 6.79]));
         assert_eq!(entry["command"], json!("find"));
+        assert_eq!(entry["query_norm"], json!("query"));
+    }
+
+    #[test]
+    fn log_entry_records_grouping_fields() {
+        let entry = log_entry("Review  JWT", &[("a".to_string(), 1.0)], "find", 42);
+        assert_eq!(entry["query_norm"], json!("review jwt"));
+        assert_eq!(
+            entry["query_key"],
+            json!(format!("find:{:016x}", label::fnv1a64("review jwt")))
+        );
+        assert!(entry["event_id"].as_str().unwrap().starts_with("q-"));
     }
 
     #[test]
