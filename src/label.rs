@@ -334,15 +334,30 @@ fn now_nanos() -> u128 {
         .unwrap_or(0)
 }
 
-/// Read `labels.jsonl`, skipping broken lines. Returns `(labels, invalid)`.
+/// Read `labels.jsonl`, skipping broken or invalid lines.
+///
+/// A line that parses but breaks the verdict×issue matrix or carries an unknown
+/// scope is treated like a corrupt line: skipped and counted, so a hand-edited
+/// record cannot poison group state.
 pub fn read_labels(path: &Path) -> (Vec<Label>, usize) {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut labels = Vec::new();
     let mut invalid = 0;
     for line in text.lines() {
-        match serde_json::from_str(line) {
-            Ok(label) => labels.push(label),
-            Err(_) => invalid += 1,
+        let label: Label = match serde_json::from_str(line) {
+            Ok(label) => label,
+            Err(_) => {
+                invalid += 1;
+                continue;
+            }
+        };
+        if (label.scope == "event" || label.scope == "group")
+            && validate_label(&label.verdict, label.issue.as_deref(), &label.expected_skills)
+                .is_ok()
+        {
+            labels.push(label);
+        } else {
+            invalid += 1;
         }
     }
     (labels, invalid)
@@ -559,7 +574,17 @@ pub fn export_cases(groups: &[Group]) -> (Vec<eval::Case>, Vec<String>) {
     let mut conflicted: Vec<String> = Vec::new();
     for group in groups {
         match &group.state {
-            GroupState::Conflicted(_) => conflicted.push(group.query_key.clone()),
+            GroupState::Conflicted(_) => {
+                // Only `find` groups are promotable; a conflicted `recommend`
+                // group is not skipped-from-export, it was never a candidate.
+                if group
+                    .events
+                    .first()
+                    .is_some_and(|event| event.command == "find")
+                {
+                    conflicted.push(group.query_key.clone());
+                }
+            }
             GroupState::Ready(label) => {
                 let command = group
                     .events
@@ -851,6 +876,28 @@ mod tests {
     }
 
     #[test]
+    fn read_labels_skips_matrix_invalid_and_bad_scope() {
+        let dir = std::env::temp_dir().join(format!("byeol-label-invalid-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("labels.jsonl");
+        let good = label("q-1-2", "good", None, &["a"]);
+        let bad_matrix = label("q-3-4", "good", Some("ranking_failure"), &["a"]);
+        let mut bad_scope = label("q-5-6", "good", None, &["a"]);
+        bad_scope.scope = "typo".into();
+        let mut lines = String::new();
+        for l in [&good, &bad_matrix, &bad_scope] {
+            lines.push_str(&serde_json::to_string(l).unwrap());
+            lines.push('\n');
+        }
+        std::fs::write(&path, lines).unwrap();
+        let (labels, invalid) = read_labels(&path);
+        assert_eq!(labels.len(), 1);
+        assert_eq!(invalid, 2);
+        assert_eq!(labels[0].event_id, "q-1-2");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn label_defaults_fill_missing_optional_fields() {
         let line = "{\"label_id\":\"l-1\",\"event_id\":\"q-1-2\",\
                     \"query_key\":\"find:0\",\"query_norm\":\"review jwt\",\
@@ -943,13 +990,66 @@ mod tests {
 
     #[test]
     fn duplicate_event_ids_collapse_to_the_last_line() {
-        let events = vec![
-            event("q-1-2", "find", "review jwt"),
-            event("q-1-2", "find", "review jwt"),
-        ];
-        let groups = group_events(events, &[]);
+        let mut first = event("q-1-2", "find", "review jwt");
+        first.results = 1;
+        first.top1 = Some("a".into());
+        let mut second = event("q-1-2", "find", "review jwt");
+        second.results = 3;
+        second.top1 = Some("z".into());
+        let groups = group_events(vec![first, second], &[]);
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].events.len(), 1, "one run, not two");
+        assert_eq!(groups[0].events[0].results, 3);
+        assert_eq!(groups[0].events[0].top1.as_deref(), Some("z"));
+    }
+
+    #[test]
+    fn event_scope_labels_last_wins_per_event() {
+        let events = vec![event("q-1-2", "find", "review jwt")];
+        let labels = vec![
+            label("q-1-2", "good", None, &["a"]),
+            label("q-1-2", "bad", Some("ranking_failure"), &["b"]),
+        ];
+        let groups = group_events(events, &labels);
+        assert!(matches!(
+            &groups[0].state,
+            GroupState::Ready(l) if l.verdict == "bad" && l.expected_skills == vec!["b".to_string()]
+        ));
+    }
+
+    #[test]
+    fn group_scope_labels_last_wins_per_group() {
+        let events = vec![event("q-1-2", "find", "review jwt")];
+        let labels = vec![
+            scope_label("q-1-2", "bad", "ranking_failure", &["a"]),
+            scope_label("q-1-2", "bad", "retrieval_failure", &["b"]),
+        ];
+        let groups = group_events(events, &labels);
+        assert!(matches!(
+            &groups[0].state,
+            GroupState::Ready(l) if l.issue.as_deref() == Some("retrieval_failure")
+                && l.expected_skills == vec!["b".to_string()]
+        ));
+    }
+
+    #[test]
+    fn summarize_excludes_unlabeled_and_conflicted_from_tallies() {
+        let events = vec![
+            event("q-1-2", "find", "review jwt"),
+            event("q-3-4", "find", "review jwt"),
+            event("q-5-6", "find", "other query"),
+        ];
+        let labels = vec![
+            label("q-1-2", "good", None, &["a"]),
+            label("q-3-4", "bad", Some("ranking_failure"), &["a"]),
+        ];
+        let groups = group_events(events, &labels);
+        let s = summarize(&groups, &labels, 0, 0);
+        assert!(s.by_verdict.is_empty());
+        assert!(s.by_issue.is_empty());
+        assert!(s.by_command.is_empty());
+        assert_eq!(s.conflicted, 1);
+        assert_eq!(s.unlabeled, 1);
     }
 
     #[test]
