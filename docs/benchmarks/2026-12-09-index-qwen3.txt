@@ -1,0 +1,13 @@
+skills: 3130
+  32/3130  2s
+  352/3130  19s
+  672/3130  37s
+  992/3130  53s
+  1312/3130  75s
+  1632/3130  110s
+  1952/3130  148s
+  2272/3130  176s
+  2592/3130  192s
+  2912/3130  214s
+wrote /private/var/folders/ch/v497766x4f71rj9dr3q7nwyr0000gn/T/opencode/decider-spike/index_go.json: 3130 x 1024, 229.4s (73.3ms/skill)
+EXIT=0

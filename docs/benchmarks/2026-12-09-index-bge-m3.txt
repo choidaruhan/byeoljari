@@ -1,0 +1,13 @@
+skills: 3130
+  16/3130  1s
+  336/3130  11s
+  656/3130  21s
+  976/3130  31s
+  1296/3130  42s
+  1616/3130  52s
+  1936/3130  62s
+  2256/3130  73s
+  2576/3130  83s
+  2896/3130  92s
+wrote /private/var/folders/ch/v497766x4f71rj9dr3q7nwyr0000gn/T/opencode/decider-spike/index.json: 3130 x 1024, embed 99.1s (32ms/skill)
+EXIT=0
