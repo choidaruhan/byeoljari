@@ -115,6 +115,80 @@ skill in its prompt, turn that off in the host:
 Hosts without such a setting can still use `byeol find` / `byeol load`; the
 catalog stays in their prompt and this tool cannot change that.
 
+## Optional judge
+
+`recommend` is lexical and offline by default: 20ms, no process, no network. A
+judge is an optional second stage that re-orders the BM25 candidates and can say
+whether each one can actually do the task.
+
+```bash
+byeol recommend "review jwt validation logic"                    # BM25 only, 20ms
+byeol recommend "review jwt validation logic" --judge            # judge on top of BM25
+byeol recommend "review jwt validation logic" --judge --judge-log run.jsonl
+```
+
+Resolution order, most explicit first:
+
+1. `--judge-cmd <command>`
+2. `BYEOL_JUDGE_CMD`
+3. `byeol-judge-jev` on `PATH`
+4. `byeol-judge-local` on `PATH`
+
+If none is available, `--judge` fails with instructions; without `--judge` the
+lexical path always works. If the judge crashes or times out, `recommend` falls
+back to BM25 order, exits 0, and reports `"judge": {"applied": false, "error": ...}`.
+
+### The two wrappers
+
+`scripts/install-judge-wrappers.sh` links both into `~/.local/bin` by absolute
+path.
+
+| wrapper | needs | latency (20 candidates) | offline |
+|---|---|---:|---|
+| `byeol-judge-jev` | OpenCode Console key | ~950ms | no |
+| `byeol-judge-local` | `strands-decider` server, 4.5GB model | ~5s | **yes** |
+
+The local wrapper talks to a running server, because loading the model per query
+takes minutes:
+
+```bash
+strands-decider serve StrandsAgents/strands-decider-2B-qwen3.5-v1-2610 \
+    --device mps --port 8765
+```
+
+Jev reads `OPENCODE_API_KEY`, or the macOS keychain item that OpenCode uses.
+Jev's free tier is temporary; at the time of writing the paid price was $0.042
+per 1M input tokens, roughly $0.0001 per query at 20 candidates.
+
+### Judge I/O
+
+The judge is any command: JSON on stdin, JSON on stdout.
+
+```jsonc
+// stdin
+{"query": "...", "candidates": [{"id": "...", "name": "...", "description": "..."}]}
+
+// stdout, either shape
+{"order": ["best", "second"], "none": 0.12}
+{"results": [{"id": "best", "capable": true, "relevance": 0.83}], "none": 0.05}
+```
+
+Unknown ids are dropped, duplicates collapse, missing ids keep their BM25 order
+behind the judge's ranking, and ties keep BM25 order. `none` is the judge's own
+gap signal; `none_from_candidates` is `1 - best relevance` from the same
+evidence, and `contradiction` flags the case where they disagree (observed in
+about 20% of runs).
+
+### Measured
+
+| dataset | BM25 | local 2B | Jev |
+|---|---:|---:|---:|
+| real-en-40 (broad labels) p@1 | 75.0% | 82.5% | **85.0%** |
+| blind-16 (strict labels) p@1 | 81.2% | 75.0% | **87.5%** |
+
+Conditions, biases and raw runs: [docs/benchmarks/2026-12-09-judge.md](docs/benchmarks/2026-12-09-judge.md).
+Small samples: read this as "Jev is not worse and is faster", not as a ranking.
+
 ## Quality
 
 | set | precision@1 | recall@3 | recall@5 |

@@ -1,0 +1,414 @@
+[
+  {
+    "query": "security: review jwt validation logic",
+    "expect": [
+      "security-audit",
+      "security-and-hardening",
+      "testing-jwt-token-security",
+      "security-review"
+    ],
+    "domain": "security"
+  },
+  {
+    "query": "deploy cloudflare workers production git push release",
+    "expect": [
+      "shipping-and-launch",
+      "cloudflare-deploy",
+      "release-skills",
+      "git-workflow-and-versioning"
+    ],
+    "domain": "deploy"
+  },
+  {
+    "query": "debugging: flaky test fails one in ten runs",
+    "expect": [
+      "debugging-and-error-recovery",
+      "test-flakiness",
+      "debugging-wizard",
+      "diagnosing-bugs",
+      "fix"
+    ],
+    "domain": "debugging"
+  },
+  {
+    "query": "review jwt validation logic",
+    "expect": [
+      "security-audit",
+      "security-and-hardening",
+      "code-review",
+      "testing-jwt-token-security",
+      "security-review"
+    ],
+    "domain": "security"
+  },
+  {
+    "query": "PPT",
+    "expect": [
+      "pptx",
+      "pptx-generator",
+      "slide-planner",
+      "dashi-ppt",
+      "guizang-ppt-skill",
+      "baoyu-slide-deck",
+      "md-slides"
+    ],
+    "domain": "documents"
+  },
+  {
+    "query": "codebase architecture overview",
+    "expect": [
+      "improve-codebase-architecture",
+      "codebase-design",
+      "graphify",
+      "acquire-codebase-knowledge",
+      "architecture-blueprint-generator"
+    ],
+    "domain": "architecture"
+  },
+  {
+    "query": "code review",
+    "expect": [
+      "code-review",
+      "code-review-and-quality"
+    ],
+    "domain": "review"
+  },
+  {
+    "query": "review: code review",
+    "expect": [
+      "code-review",
+      "code-review-and-quality"
+    ],
+    "domain": "review"
+  },
+  {
+    "query": "vulnerability",
+    "expect": [
+      "security-audit",
+      "security-and-hardening"
+    ],
+    "domain": "security"
+  },
+  {
+    "query": "debug",
+    "expect": [
+      "debugging-and-error-recovery",
+      "diagnosing-bugs",
+      "debugging-wizard"
+    ],
+    "domain": "debugging"
+  },
+  {
+    "query": "squash multiple commits into one rebase",
+    "expect": [
+      "git-workflow-and-versioning",
+      "rebase-current-branch"
+    ],
+    "domain": "git"
+  },
+  {
+    "query": "planning: prioritize roadmap backlog retrieval evaluation tuning",
+    "expect": [
+      "planning-and-task-breakdown",
+      "prioritize-features",
+      "planning-with-files",
+      "outcome-roadmap"
+    ],
+    "domain": "planning"
+  },
+  {
+    "query": "design: redesign existing dashboard interface",
+    "expect": [
+      "ui-ux-pro-max",
+      "frontend-design",
+      "design",
+      "impeccable",
+      "web-design-engineer",
+      "penpot-uiux-design"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "design: make UI less generic AI looking",
+    "expect": [
+      "design-taste-frontend",
+      "frontend-design",
+      "design-qa",
+      "taste-design",
+      "antislop-ui",
+      "ui-ux-pro-max"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "accessibility: audit WCAG violations page",
+    "expect": [
+      "accessibility-engineering",
+      "a11y-audit"
+    ],
+    "domain": "accessibility"
+  },
+  {
+    "query": "design: build design system tokens",
+    "expect": [
+      "design-system",
+      "ui-design-system",
+      "penpot-uiux-design",
+      "design"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "animation: improve button hover animation",
+    "expect": [
+      "improve-animations",
+      "animate",
+      "better-motion",
+      "emil-design-eng"
+    ],
+    "domain": "animation"
+  },
+  {
+    "query": "tdd: write tests first then implement",
+    "expect": [
+      "tdd",
+      "addyosmani-tdd",
+      "tdd-guide"
+    ],
+    "domain": "testing"
+  },
+  {
+    "query": "planning: break spec into tickets",
+    "expect": [
+      "planning-and-task-breakdown",
+      "to-tickets",
+      "notion-spec-to-implementation"
+    ],
+    "domain": "planning"
+  },
+  {
+    "query": "review: review the diff quality",
+    "expect": [
+      "code-review-and-quality",
+      "code-review",
+      "pr-review-expert",
+      "ponytail-review",
+      "understand-diff"
+    ],
+    "domain": "review"
+  },
+  {
+    "query": "debugging: flaky test fails sometimes",
+    "expect": [
+      "debugging-and-error-recovery",
+      "fix",
+      "test-flakiness",
+      "diagnosing-bugs",
+      "debugging-wizard"
+    ],
+    "domain": "debugging"
+  },
+  {
+    "query": "documents: turn outline into slides",
+    "expect": [
+      "pptx",
+      "slides",
+      "scientific-slides",
+      "course-slides",
+      "md-slides",
+      "slide-planner",
+      "baoyu-slide-deck"
+    ],
+    "domain": "documents"
+  },
+  {
+    "query": "dark mode theme color contrast",
+    "expect": [
+      "ui-styling",
+      "theme-factory",
+      "impeccable",
+      "a11y-audit",
+      "antislop-human"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "mobile touch viewport tap",
+    "expect": [
+      "mobile-native",
+      "break-ui",
+      "viewport-audit",
+      "antislop-layoutmobile",
+      "browser-testing-with-devtools"
+    ],
+    "domain": "mobile"
+  },
+  {
+    "query": "time series forecasting",
+    "expect": [
+      "timesfm-forecasting",
+      "aeon",
+      "statsmodels",
+      "sales-forecast"
+    ],
+    "domain": "data"
+  },
+  {
+    "query": "take a screenshot",
+    "expect": [
+      "agent-browser",
+      "screenshot",
+      "full-page-screenshot",
+      "ui-screenshots"
+    ],
+    "domain": "browser"
+  },
+  {
+    "query": "reduce churn retention",
+    "expect": [
+      "churn-prevention",
+      "cco-review",
+      "chief-customer-officer-advisor",
+      "cohort-analysis",
+      "customer-success-manager"
+    ],
+    "domain": "marketing"
+  },
+  {
+    "query": "literature review paper",
+    "expect": [
+      "literature-review",
+      "litreview",
+      "research-lit",
+      "bgpt-paper-search"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "systematic literature review synthesis",
+    "expect": [
+      "literature-review",
+      "nature-literature-pipeline",
+      "build-evidence-map",
+      "bgpt-paper-search"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "test on real device tap highlight",
+    "expect": [
+      "browser-testing-with-devtools",
+      "mobile-native",
+      "developer-device-platform-device-run"
+    ],
+    "domain": "mobile"
+  },
+  {
+    "query": "normal distribution statistics",
+    "expect": [
+      "statistical-analysis",
+      "nature-statistics"
+    ],
+    "domain": "data"
+  },
+  {
+    "query": "architecture: understand codebase structure overview",
+    "expect": [
+      "codebase-design",
+      "improve-codebase-architecture",
+      "graphify",
+      "acquire-codebase-knowledge",
+      "architecture-blueprint-generator",
+      "understand-chat",
+      "codebase-memory-mcp"
+    ],
+    "domain": "architecture"
+  },
+  {
+    "query": "design: responsive hide text on narrow mobile screen css",
+    "expect": [
+      "ui-styling",
+      "frontend-design",
+      "break-ui",
+      "mobile-native",
+      "ui-ux-pro-max",
+      "impeccable"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "research: documentation framework comparison best practices",
+    "expect": [
+      "documentation-and-adrs",
+      "project-documentation",
+      "doc-coauthoring",
+      "documentation-writer",
+      "notion-research-documentation",
+      "literature-review"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "research: local LLM hardware requirements GPU memory fit",
+    "expect": [
+      "optimize-for-gpu",
+      "research",
+      "gguf-quantization",
+      "llama-cpp",
+      "vast-gpu"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "research: mac mini hardware purchase local LLM memory bandwidth",
+    "expect": [
+      "research",
+      "llama-cpp"
+    ],
+    "domain": "research"
+  },
+  {
+    "query": "design: review UI UX usability visual audit",
+    "expect": [
+      "ui-ux-pro-max",
+      "design-taste-frontend",
+      "web-design-guidelines",
+      "web-design-reviewer",
+      "ux-review",
+      "impeccable"
+    ],
+    "domain": "design"
+  },
+  {
+    "query": "review: review skill documentation and structure quality",
+    "expect": [
+      "writing-guidelines",
+      "perfect-docs",
+      "doc-coauthoring",
+      "skill-tester",
+      "documentation-writer"
+    ],
+    "domain": "review"
+  },
+  {
+    "query": "resynchronizing docs after code change",
+    "expect": [
+      "project-documentation",
+      "documentation-and-adrs",
+      "docs-sync-audit",
+      "reverse-document",
+      "perfect-docs"
+    ],
+    "domain": "docs"
+  },
+  {
+    "query": "documents: create and maintain project documentation",
+    "expect": [
+      "project-documentation",
+      "doc-coauthoring",
+      "documentation-writer",
+      "oo-component-documentation"
+    ],
+    "domain": "docs"
+  }
+]

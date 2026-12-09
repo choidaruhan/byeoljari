@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""byeol judge wrapper: asks a running Strands Decider server about each candidate.
+
+byeol sends one JSON object on stdin and expects one on stdout:
+
+    in  {"query": "...", "candidates": [{"id": "...", "name": "...", "description": "..."}]}
+    out {"results": [{"id": "...", "capable": true, "relevance": 0.83}], "none": 0.05}
+
+Start the model once, then point byeol at this script:
+
+    strands-decider serve StrandsAgents/strands-decider-2B-qwen3.5-v1-2610 \
+        --device mps --port 8765
+    byeol recommend "..." --judge
+
+Environment:
+    BYEOL_JUDGE_URL     default http://127.0.0.1:8765/v1/systemone
+    BYEOL_JUDGE_MODEL   default strands-decider-2B (server ignores the value)
+    BYEOL_JUDGE_MIN     capability threshold on P(true), default 0.5
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+URL = os.environ.get("BYEOL_JUDGE_URL", "http://127.0.0.1:8765/v1/systemone")
+MODEL = os.environ.get("BYEOL_JUDGE_MODEL", "strands-decider-2B")
+MIN = float(os.environ.get("BYEOL_JUDGE_MIN", "0.5"))
+
+
+def fail(message):
+    # byeol treats a non-zero exit as "judge failed" and falls back to BM25.
+    print(f"byeol-judge-local: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def ask(state, questions):
+    body = json.dumps({"model": MODEL, "state": state, "questions": questions}).encode()
+    req = urllib.request.Request(
+        URL, data=body, headers={"content-type": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.loads(resp.read())
+
+
+def main():
+    try:
+        payload = json.load(sys.stdin)
+    except json.JSONDecodeError as e:
+        fail(f"invalid stdin JSON: {e}")
+
+    query = payload.get("query") or ""
+    candidates = payload.get("candidates") or []
+    if not candidates:
+        fail("no candidates")
+
+    state = f"Task: {query}"
+    questions = {}
+    for i, c in enumerate(candidates):
+        cid = c.get("id") or c.get("name") or ""
+        if not cid:
+            continue
+        description = (c.get("description") or "").strip()[:400]
+        questions[f"c{i}"] = {
+            "type": "noul",
+            "instructions": (
+                f"Can this skill perform the task? Skill {cid}: {description}"
+            ),
+        }
+    # One extra question for the gap signal.
+    questions["any"] = {
+        "type": "noul",
+        "instructions": "Can any of the listed skills perform the task?",
+    }
+
+    try:
+        answer = ask(state, questions)
+    except urllib.error.URLError as e:
+        fail(f"cannot reach {URL}: {e}. Is `strands-decider serve` running?")
+    except Exception as e:  # noqa: BLE001 - report anything, byeol falls back
+        fail(f"request failed: {e}")
+
+    answers = answer.get("answers") or {}
+    results = []
+    ids = [
+        c.get("id") or c.get("name")
+        for c in candidates
+        if (c.get("id") or c.get("name"))
+    ]
+    for i, cid in enumerate(ids):
+        prob = float((answers.get(f"c{i}") or {}).get("noul", 0.0))
+        results.append(
+            {"id": cid, "capable": prob >= MIN, "relevance": round(prob, 4)}
+        )
+
+    any_prob = float((answers.get("any") or {}).get("noul", 1.0))
+    json.dump({"results": results, "none": round(1.0 - any_prob, 4)}, sys.stdout)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()
