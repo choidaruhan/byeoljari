@@ -301,7 +301,7 @@ pub struct Group {
 }
 
 /// Counts over groups plus the read errors that never became labels.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Serialize, Debug, Default, PartialEq)]
 pub struct LabelStats {
     pub groups: usize,
     pub ready: usize,
@@ -446,6 +446,88 @@ pub fn summarize(
     }
 
     stats
+}
+
+/// Which subcommand `byeol label` runs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Mode {
+    List,
+    Sample(usize),
+    Stats,
+    Export,
+    Interactive,
+    Rate,
+}
+
+/// Flags whose following argument is a value, not a positional event id.
+pub const VALUED_FLAGS: &[&str] = &[
+    "--sample",
+    "--verdict",
+    "--issue",
+    "--skills",
+    "--note",
+    "--scope",
+    "--limit",
+    "--seed",
+    "--kind",
+    "--out",
+    "--command",
+];
+
+/// Decide which `byeol label` mode the arguments ask for.
+///
+/// Valued flags are skipped so their values are never mistaken for an event id.
+/// Exactly one mode flag wins; no mode flag with an event id is `Rate`; no mode
+/// flag and no event id asks the caller to pick one.
+pub fn mode_from(args: &[String]) -> Result<Mode, String> {
+    let mut modes: Vec<Mode> = Vec::new();
+    let mut positional = false;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "--list" => modes.push(Mode::List),
+            "--stats" => modes.push(Mode::Stats),
+            "--export" => modes.push(Mode::Export),
+            "--interactive" => modes.push(Mode::Interactive),
+            "--sample" => {
+                let value = args
+                    .get(i + 1)
+                    .ok_or_else(|| "option \"--sample\" needs a value".to_string())?;
+                let n = value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| {
+                        format!("invalid --sample \"{value}\" (expected a positive integer)")
+                    })?;
+                modes.push(Mode::Sample(n));
+                i += 1;
+            }
+            _ if VALUED_FLAGS.contains(&arg) => i += 1,
+            _ if arg.starts_with("--") => {}
+            _ => positional = true,
+        }
+        i += 1;
+    }
+    match modes.len() {
+        0 if positional => Ok(Mode::Rate),
+        0 => Err("pick a mode".into()),
+        1 => Ok(modes.remove(0)),
+        _ => Err("pick one mode: --list, --sample N, --stats, --export, or --interactive".into()),
+    }
+}
+
+/// Resolve a verdict from its full name or one-letter shortcut.
+pub fn parse_verdict(input: &str) -> Option<&'static str> {
+    Some(match input {
+        "g" | "good" => "good",
+        "b" | "bad" => "bad",
+        "u" | "unanswerable" => "unanswerable",
+        "a" | "ambiguous" => "ambiguous",
+        "?" | "uncertain" => "uncertain",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -713,5 +795,35 @@ mod tests {
     fn utc_rfc3339_formats_known_timestamps() {
         assert_eq!(utc_rfc3339(0), "1970-01-01T00:00:00Z");
         assert_eq!(utc_rfc3339(1796788719), "2026-12-09T03:58:39Z");
+    }
+
+    #[test]
+    fn mode_from_rejects_two_modes() {
+        let args = vec!["--list".to_string(), "--stats".to_string()];
+        assert!(mode_from(&args).is_err());
+    }
+
+    #[test]
+    fn mode_from_defaults_to_rate_with_event_id() {
+        let args = vec![
+            "q-1-2".to_string(),
+            "--verdict".to_string(),
+            "good".to_string(),
+        ];
+        assert!(matches!(mode_from(&args).unwrap(), Mode::Rate));
+    }
+
+    #[test]
+    fn mode_from_reads_sample_count() {
+        let args = vec!["--sample".to_string(), "5".to_string()];
+        assert!(matches!(mode_from(&args).unwrap(), Mode::Sample(5)));
+    }
+
+    #[test]
+    fn parse_verdict_accepts_short_forms() {
+        assert_eq!(parse_verdict("g"), Some("good"));
+        assert_eq!(parse_verdict("b"), Some("bad"));
+        assert_eq!(parse_verdict("?"), Some("uncertain"));
+        assert_eq!(parse_verdict("nope"), None);
     }
 }

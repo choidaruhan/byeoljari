@@ -37,6 +37,7 @@ fn main() -> ExitCode {
         "eval" => run_eval(rest),
         "stats" => run_stats(rest),
         "misses" => run_misses(rest),
+        "label" => run_label(rest),
         other => {
             eprintln!("byeol: unknown command \"{other}\". Run \"byeol help\".");
             ExitCode::from(2)
@@ -66,6 +67,8 @@ usage:
   byeol eval [--verbose] [--json] [--set <name>] [--root <path>]...
   byeol stats [--json]
   byeol misses [--json] [--limit 20]
+  byeol label --list|--stats|--sample N|--export|--interactive [...]
+  byeol label <event_id> --verdict <v> [--issue <i>] [--skills a,b] [--note \"...\"] [--scope event|group]
   byeol version
 
 library:
@@ -1172,6 +1175,180 @@ fn run_stats(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+const LABEL_ALLOWED: &[&str] = &[
+    "--list",
+    "--sample",
+    "--stats",
+    "--export",
+    "--interactive",
+    "--verdict",
+    "--issue",
+    "--skills",
+    "--note",
+    "--scope",
+    "--limit",
+    "--all",
+    "--labeled",
+    "--conflicts",
+    "--json",
+    "--seed",
+    "--kind",
+    "--include-eval",
+    "--out",
+    "--command",
+];
+
+const LABEL_VALUED: &[&str] = label::VALUED_FLAGS;
+
+fn run_label(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(args, LABEL_ALLOWED, LABEL_VALUED, true) {
+        eprintln!("byeol label: {e}");
+        return ExitCode::from(2);
+    }
+    let mode = match label::mode_from(args) {
+        Ok(mode) => mode,
+        Err(e) => {
+            eprintln!("byeol label: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    match mode {
+        label::Mode::List => cmd_label_list(args),
+        label::Mode::Stats => cmd_label_stats(args),
+        // Tasks 7-9 replace these stubs.
+        label::Mode::Sample(_)
+        | label::Mode::Export
+        | label::Mode::Interactive
+        | label::Mode::Rate => {
+            eprintln!("byeol label: not implemented yet");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// Read both logs and bucket runs into groups.
+fn label_groups() -> (Vec<label::Group>, Vec<label::Label>, usize, usize) {
+    let dir = data_dir();
+    let (events, invalid_lines) = label::read_events(&dir.join("queries.jsonl"));
+    let (labels, invalid_labels) = label::read_labels(&dir.join("labels.jsonl"));
+    let groups = label::group_events(events, &labels);
+    (groups, labels, invalid_lines, invalid_labels)
+}
+
+fn label_state_name(state: &label::GroupState) -> &'static str {
+    match state {
+        label::GroupState::Unlabeled => "unlabeled",
+        label::GroupState::Ready(_) => "ready",
+        label::GroupState::Conflicted(_) => "conflicted",
+    }
+}
+
+fn cmd_label_list(args: &[String]) -> ExitCode {
+    let limit = match value_of(args, "--limit") {
+        None => 20,
+        Some(value) => match value.parse::<usize>() {
+            Ok(n) if n > 0 => n,
+            _ => {
+                eprintln!("byeol label: invalid --limit \"{value}\" (expected a positive integer)");
+                return ExitCode::from(2);
+            }
+        },
+    };
+    let conflicts = args.iter().any(|a| a == "--conflicts");
+    let labeled = args.iter().any(|a| a == "--labeled");
+    let all = args.iter().any(|a| a == "--all");
+    let json_out = args.iter().any(|a| a == "--json");
+
+    let (groups, _labels, _invalid_lines, _invalid_labels) = label_groups();
+    let mut selected: Vec<&label::Group> = groups
+        .iter()
+        .filter(|group| {
+            if conflicts {
+                matches!(group.state, label::GroupState::Conflicted(_))
+            } else {
+                match group.state {
+                    label::GroupState::Unlabeled => true,
+                    label::GroupState::Ready(_) => labeled,
+                    label::GroupState::Conflicted(_) => false,
+                }
+            }
+        })
+        .filter(|group| all || !contains_hangul(&group.query_norm))
+        .collect();
+    selected.truncate(limit);
+
+    if json_out {
+        let payload = json!({
+            "groups": selected
+                .iter()
+                .map(|group| {
+                    let first = group.events.first();
+                    json!({
+                        "query_key": group.query_key,
+                        "query_norm": group.query_norm,
+                        "query": first.map(|e| e.query.clone()).unwrap_or_default(),
+                        "command": first.map(|e| e.command.clone()).unwrap_or_default(),
+                        "runs": group.events.len(),
+                        "state": label_state_name(&group.state),
+                    })
+                })
+                .collect::<Vec<_>>(),
+        });
+        println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+        return ExitCode::SUCCESS;
+    }
+
+    if selected.is_empty() {
+        println!("no groups");
+        return ExitCode::SUCCESS;
+    }
+    for group in selected {
+        let query = group
+            .events
+            .first()
+            .map(|e| e.query.as_str())
+            .unwrap_or_default();
+        println!(
+            "{:<10} {:>3}  {}  {}",
+            label_state_name(&group.state),
+            group.events.len(),
+            query,
+            group.query_key
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_label_stats(args: &[String]) -> ExitCode {
+    let (groups, labels, invalid_lines, invalid_labels) = label_groups();
+    let stats = label::summarize(&groups, &labels, invalid_lines, invalid_labels);
+
+    if args.iter().any(|a| a == "--json") {
+        println!("{}", serde_json::to_string_pretty(&stats).unwrap());
+        return ExitCode::SUCCESS;
+    }
+
+    println!("groups: {}", stats.groups);
+    println!("ready: {}", stats.ready);
+    println!("unlabeled: {}", stats.unlabeled);
+    println!("conflicted: {}", stats.conflicted);
+    println!("invalid_lines: {}", stats.invalid_lines);
+    println!("invalid_labels: {}", stats.invalid_labels);
+    println!("orphan_labels: {}", stats.orphan_labels);
+    for (verdict, n) in &stats.by_verdict {
+        println!("verdict {verdict}: {n}");
+    }
+    for (issue, n) in &stats.by_issue {
+        println!("issue {issue}: {n}");
+    }
+    for (command, verdicts) in &stats.by_command {
+        for (verdict, n) in verdicts {
+            println!("command {command} verdict {verdict}: {n}");
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1214,6 +1391,13 @@ mod tests {
     fn validate_args_respects_positionals() {
         assert!(validate_args(&["query".into()], &[], &[], true).is_ok());
         assert!(validate_args(&["query".into()], &[], &[], false).is_err());
+    }
+
+    #[test]
+    fn label_rejects_unknown_options() {
+        assert!(validate_args(&["--nope".into()], &["--list"], &[], true).is_err());
+        assert!(validate_args(&["--nope".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_err());
+        assert!(validate_args(&["--list".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_ok());
     }
 
     #[test]
