@@ -2,6 +2,7 @@
 
 mod eval;
 mod judge;
+mod label;
 mod recommend;
 mod search;
 mod visibility;
