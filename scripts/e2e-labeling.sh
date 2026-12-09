@@ -12,7 +12,10 @@ $bin find "review jwt" >/dev/null
 log="$tmp/byeoljari/queries.jsonl"
 id1=$(grep -o '"event_id":"[^"]*"' "$log" | head -1 | cut -d'"' -f4)
 id2=$(grep -o '"event_id":"[^"]*"' "$log" | tail -1 | cut -d'"' -f4)
-[ -n "$id1" ] && [ -n "$id2" ] && [ "$id1" != "$id2" ]
+if [ -z "$id1" ] || [ -z "$id2" ] || [ "$id1" = "$id2" ]; then
+  echo "e2e: expected two distinct event ids" >&2
+  exit 1
+fi
 
 $bin label "$id1" --verdict bad --issue ranking_failure --skills code-review-and-quality
 $bin label --stats > "$tmp/stats1.txt"

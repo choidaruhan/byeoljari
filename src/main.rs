@@ -163,6 +163,25 @@ fn positional_query(args: &[String], valued: &[&str]) -> String {
     parts.join(" ").trim().to_string()
 }
 
+/// Return only real positionals: non-flag arguments that are not the value of a
+/// valued flag. Used where a bogus joined string would hide a stray argument.
+fn positional_args(args: &[String], valued: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg.starts_with("--") {
+            if valued.contains(&arg) {
+                i += 1; // skip the flag's value
+            }
+        } else {
+            out.push(arg.to_string());
+        }
+        i += 1;
+    }
+    out
+}
+
 fn run_find(args: &[String]) -> ExitCode {
     if let Err(e) = validate_args(
         args,
@@ -690,6 +709,10 @@ fn run_eval(args: &[String]) -> ExitCode {
     }
     let pct = |n: usize| format!("{:.1}%", n as f64 / result.total as f64 * 100.0);
     println!("cases: {}", result.total);
+    if result.total == 0 {
+        println!("no cases");
+        return ExitCode::SUCCESS;
+    }
     println!("precision@1: {}/{} ({})", result.p1, result.total, pct(result.p1));
     println!("recall@3:    {}/{} ({})", result.r3, result.total, pct(result.r3));
     println!("recall@5:    {}/{} ({})", result.r5, result.total, pct(result.r5));
@@ -1243,10 +1266,20 @@ fn run_label(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let positionals = positional_args(args, LABEL_VALUED);
+    if matches!(mode, label::Mode::Rate) {
+        if positionals.len() != 1 {
+            eprintln!("byeol label: expected exactly one event id");
+            return ExitCode::from(2);
+        }
+    } else if let Some(extra) = positionals.first() {
+        eprintln!("byeol label: unexpected argument \"{extra}\"");
+        return ExitCode::from(2);
+    }
     match mode {
         label::Mode::List => cmd_label_list(args),
         label::Mode::Stats => cmd_label_stats(args),
-        label::Mode::Rate => cmd_rate(args),
+        label::Mode::Rate => cmd_rate(args, &positionals[0]),
         label::Mode::Interactive => cmd_interactive(args),
         label::Mode::Sample(n) => cmd_sample(args, n),
         label::Mode::Export => cmd_export(args),
@@ -1271,6 +1304,15 @@ fn label_state_name(state: &label::GroupState) -> &'static str {
 }
 
 fn cmd_label_list(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(
+        args,
+        &["--list", "--limit", "--all", "--labeled", "--conflicts", "--json"],
+        &["--limit"],
+        false,
+    ) {
+        eprintln!("byeol label: {e}");
+        return ExitCode::from(2);
+    }
     let limit = match value_of(args, "--limit") {
         None => 20,
         Some(value) => match value.parse::<usize>() {
@@ -1309,12 +1351,14 @@ fn cmd_label_list(args: &[String]) -> ExitCode {
             "groups": selected
                 .iter()
                 .map(|group| {
-                    let first = group.events.first();
+                    let last = group.events.last();
                     json!({
                         "query_key": group.query_key,
                         "query_norm": group.query_norm,
-                        "query": first.map(|e| e.query.clone()).unwrap_or_default(),
-                        "command": first.map(|e| e.command.clone()).unwrap_or_default(),
+                        "query": last.map(|e| e.query.clone()).unwrap_or_default(),
+                        "command": last.map(|e| e.command.clone()).unwrap_or_default(),
+                        "event_id": last.map(|e| e.event_id.clone()).unwrap_or_default(),
+                        "top5": last.map(|e| e.top5.clone()).unwrap_or_default(),
                         "runs": group.events.len(),
                         "state": label_state_name(&group.state),
                     })
@@ -1330,23 +1374,28 @@ fn cmd_label_list(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     for group in selected {
-        let query = group
-            .events
-            .first()
-            .map(|e| e.query.as_str())
-            .unwrap_or_default();
+        let last = group.events.last();
+        let query = last.map(|e| e.query.as_str()).unwrap_or_default();
+        let event_id = last.map(|e| e.event_id.as_str()).unwrap_or_default();
+        let top5 = last.map(|e| e.top5.join(",")).unwrap_or_default();
         println!(
-            "{:<10} {:>3}  {}  {}",
+            "{:<10} {:>3}  {}  {}  {}  top5={}",
             label_state_name(&group.state),
             group.events.len(),
             query,
-            group.query_key
+            event_id,
+            group.query_key,
+            top5
         );
     }
     ExitCode::SUCCESS
 }
 
 fn cmd_label_stats(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(args, &["--stats", "--json"], &[], false) {
+        eprintln!("byeol label: {e}");
+        return ExitCode::from(2);
+    }
     let (groups, labels, invalid_lines, invalid_labels) = label_groups();
     let stats = label::summarize(&groups, &labels, invalid_lines, invalid_labels);
 
@@ -1377,16 +1426,27 @@ fn cmd_label_stats(args: &[String]) -> ExitCode {
 }
 
 /// First free sibling of `path`, numbering `-2`, `-3`, … before the extension.
+///
+/// A path without an extension gets a bare `-2` suffix (not a `.json` added on);
+/// one with an extension keeps `{stem}-{n}.{ext}`.
 fn free_path(path: &Path) -> PathBuf {
     if !path.exists() {
         return path.to_path_buf();
     }
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("labels");
-    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("json");
     let parent = path.parent().unwrap_or_else(|| Path::new(""));
     let mut n = 2;
     loop {
-        let candidate = parent.join(format!("{stem}-{n}.{ext}"));
+        let candidate = match path.extension() {
+            Some(_) => {
+                let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("labels");
+                let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("json");
+                parent.join(format!("{stem}-{n}.{ext}"))
+            }
+            None => {
+                let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("labels");
+                parent.join(format!("{name}-{n}"))
+            }
+        };
         if !candidate.exists() {
             return candidate;
         }
@@ -1396,6 +1456,15 @@ fn free_path(path: &Path) -> PathBuf {
 
 /// Write ready `find` labels as an eval case file.
 fn cmd_export(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(
+        args,
+        &["--export", "--out", "--command"],
+        &["--out", "--command"],
+        false,
+    ) {
+        eprintln!("byeol label: {e}");
+        return ExitCode::from(2);
+    }
     let command = value_of(args, "--command").unwrap_or("find");
     if let Err(e) = label::check_export_command(command) {
         eprintln!("byeol label: {e}");
@@ -1432,6 +1501,7 @@ fn cmd_export(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
     println!("{}", out.display());
+    println!("note: update eval/LABELS.md when adding this set.");
     if !conflicted.is_empty() {
         eprintln!(
             "skipped {} conflicted group(s): {}",
@@ -1455,10 +1525,14 @@ fn parse_skills(raw: &str) -> Vec<String> {
     skills
 }
 
-fn cmd_rate(args: &[String]) -> ExitCode {
-    let event_id = positional_query(args, LABEL_VALUED);
-    if event_id.is_empty() {
-        eprintln!("byeol label: missing event_id");
+fn cmd_rate(args: &[String], event_id: &str) -> ExitCode {
+    if let Err(e) = validate_args(
+        args,
+        &["--verdict", "--issue", "--skills", "--note", "--scope"],
+        &["--verdict", "--issue", "--skills", "--note", "--scope"],
+        true,
+    ) {
+        eprintln!("byeol label: {e}");
         return ExitCode::from(2);
     }
     let Some(raw_verdict) = value_of(args, "--verdict") else {
@@ -1478,7 +1552,7 @@ fn cmd_rate(args: &[String]) -> ExitCode {
     let (events, _invalid_lines) = label::read_events(&dir.join("queries.jsonl"));
     let label = match label::label_for_event(
         &events,
-        &event_id,
+        event_id,
         verdict,
         issue,
         &skills,
@@ -1517,6 +1591,15 @@ fn prompt_line(stdin: &std::io::Stdin, prompt: &str) -> Option<String> {
 }
 
 fn cmd_interactive(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(
+        args,
+        &["--interactive", "--limit", "--all"],
+        &["--limit"],
+        false,
+    ) {
+        eprintln!("byeol label: {e}");
+        return ExitCode::from(2);
+    }
     if !std::io::stdin().is_terminal() {
         eprintln!("byeol label: --interactive needs a terminal");
         return ExitCode::from(2);
@@ -1577,30 +1660,56 @@ fn cmd_interactive(args: &[String]) -> ExitCode {
                 println!("unknown verdict \"{input}\"");
                 continue;
             };
+
+            // Prompt skills for good/bad only, re-asking just this sub-question
+            // until it is answered, so a blank list does not rewind the verdict.
             let mut skills = Vec::new();
             if matches!(verdict, "good" | "bad") {
-                let Some(raw) = prompt_line(&stdin, "expected skills (comma list)> ") else {
-                    stop = true;
-                    break;
-                };
-                skills = parse_skills(&raw);
-            }
-            let mut issue = None;
-            if verdict == "bad" {
-                let prompt = "issue [r=retrieval_failure/k=ranking_failure]> ";
-                let Some(raw) = prompt_line(&stdin, prompt) else {
-                    stop = true;
-                    break;
-                };
-                issue = match raw.as_str() {
-                    "r" => Some("retrieval_failure"),
-                    "k" => Some("ranking_failure"),
-                    other => {
-                        println!("unknown issue \"{other}\"");
+                loop {
+                    let Some(raw) = prompt_line(&stdin, "expected skills (comma list)> ") else {
+                        stop = true;
+                        break;
+                    };
+                    skills = parse_skills(&raw);
+                    if skills.is_empty() {
+                        println!("verdict \"{verdict}\" needs at least one expected skill");
                         continue;
                     }
-                };
+                    break;
+                }
+                if stop {
+                    break;
+                }
             }
+
+            // bad prompts its issue; the other verdicts carry an implied issue.
+            let mut issue = None;
+            if verdict == "bad" {
+                loop {
+                    let prompt = "issue [r=retrieval_failure/k=ranking_failure]> ";
+                    let Some(raw) = prompt_line(&stdin, prompt) else {
+                        stop = true;
+                        break;
+                    };
+                    match raw.as_str() {
+                        "r" => {
+                            issue = Some("retrieval_failure");
+                            break;
+                        }
+                        "k" => {
+                            issue = Some("ranking_failure");
+                            break;
+                        }
+                        other => println!("unknown issue \"{other}\""),
+                    }
+                }
+                if stop {
+                    break;
+                }
+            } else {
+                issue = implied_issue(verdict);
+            }
+
             match label::label_for_event(
                 &events,
                 &event.event_id,
@@ -1636,8 +1745,21 @@ fn cmd_interactive(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// The issue a verdict implies, for the `unanswerable`/`ambiguous` shortcuts
+/// that never prompt for one. `good`/`uncertain` carry none; `bad` is prompted.
+fn implied_issue(verdict: &str) -> Option<&'static str> {
+    match verdict {
+        "unanswerable" => Some("catalog_gap"),
+        "ambiguous" => Some("ambiguous_query"),
+        _ => None,
+    }
+}
+
 /// Kind of a group, read off its last run the same way `--interactive` does.
 fn group_kind(group: &label::Group) -> &'static str {
+    if contains_hangul(&group.query_norm) {
+        return "non-english";
+    }
     let Some(event) = group.events.last() else {
         return "zero-result";
     };
@@ -1681,8 +1803,18 @@ fn eval_query_norms() -> HashSet<String> {
 }
 
 fn cmd_sample(args: &[String], n: usize) -> ExitCode {
+    if let Err(e) = validate_args(
+        args,
+        &["--sample", "--seed", "--kind", "--include-eval", "--all", "--json"],
+        &["--sample", "--seed", "--kind"],
+        false,
+    ) {
+        eprintln!("byeol label: {e}");
+        return ExitCode::from(2);
+    }
     let json_out = args.iter().any(|a| a == "--json");
     let include_eval = args.iter().any(|a| a == "--include-eval");
+    let all = args.iter().any(|a| a == "--all");
     let kind_filter = match parse_kind_filter(value_of(args, "--kind")) {
         Ok(kind) => kind,
         Err(e) => {
@@ -1706,6 +1838,7 @@ fn cmd_sample(args: &[String], n: usize) -> ExitCode {
         .iter()
         .filter(|group| matches!(group.state, label::GroupState::Unlabeled))
         .filter(|group| kind_filter.is_none_or(|kind| group_kind(group) == kind))
+        .filter(|group| all || !contains_hangul(&group.query_norm))
         .collect();
     candidates.sort_by(|a, b| {
         a.query_key
@@ -1744,6 +1877,8 @@ fn cmd_sample(args: &[String], n: usize) -> ExitCode {
                     "query_norm": group.query_norm,
                     "query": last.map(|e| e.query.clone()).unwrap_or_default(),
                     "command": last.map(|e| e.command.clone()).unwrap_or_default(),
+                    "event_id": last.map(|e| e.event_id.clone()).unwrap_or_default(),
+                    "top5": last.map(|e| e.top5.clone()).unwrap_or_default(),
                     "kind": group_kind(group),
                 })
             })
@@ -1760,15 +1895,16 @@ fn cmd_sample(args: &[String], n: usize) -> ExitCode {
     }
     for &i in &chosen {
         let group = picked[i];
-        let query = group
-            .events
-            .last()
-            .map(|e| e.query.as_str())
-            .unwrap_or_default();
+        let last = group.events.last();
+        let query = last.map(|e| e.query.as_str()).unwrap_or_default();
+        let event_id = last.map(|e| e.event_id.as_str()).unwrap_or_default();
+        let top5 = last.map(|e| e.top5.join(",")).unwrap_or_default();
         println!(
-            "  [{}] {} ({})",
+            "  [{}] {}  {}  top5={}  ({} runs)",
             group_kind(group),
             query,
+            event_id,
+            top5,
             group.events.len()
         );
     }
@@ -1847,6 +1983,53 @@ mod tests {
         assert!(validate_args(&["--nope".into()], &["--list"], &[], true).is_err());
         assert!(validate_args(&["--nope".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_err());
         assert!(validate_args(&["--list".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_ok());
+    }
+
+    #[test]
+    fn positional_args_counts_positionals_and_skips_valued() {
+        assert_eq!(
+            positional_args(&["q-1-2".into(), "extra".into()], &[]),
+            vec!["q-1-2".to_string(), "extra".to_string()]
+        );
+        assert!(
+            positional_args(&["--verdict".into(), "good".into()], &["--verdict"]).is_empty()
+        );
+        assert_eq!(
+            positional_args(
+                &["--list".into(), "--limit".into(), "3".into()],
+                &["--limit"]
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn implied_issue_maps_the_non_prompted_verdicts() {
+        assert_eq!(implied_issue("unanswerable"), Some("catalog_gap"));
+        assert_eq!(implied_issue("ambiguous"), Some("ambiguous_query"));
+        assert_eq!(implied_issue("good"), None);
+        assert_eq!(implied_issue("bad"), None);
+        assert_eq!(implied_issue("uncertain"), None);
+    }
+
+    #[test]
+    fn free_path_numbers_without_adding_dot_json_to_extensionless_paths() {
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("byeoljari-free-{n}"));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let bare = dir.join("out");
+        std::fs::write(&bare, "x").unwrap();
+        assert_eq!(free_path(&bare), dir.join("out-2"));
+
+        let with_ext = dir.join("labels.json");
+        std::fs::write(&with_ext, "x").unwrap();
+        assert_eq!(free_path(&with_ext), dir.join("labels-2.json"));
+
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -1948,6 +2131,12 @@ mod tests {
         assert_eq!(entry["results"], json!(0));
         assert_eq!(entry["top1"], json!(null));
         assert_eq!(entry["top5"], json!([]));
+        assert!(entry["event_id"].as_str().unwrap().starts_with("q-"));
+        assert_eq!(entry["query_norm"], json!("nothing"));
+        assert_eq!(
+            entry["query_key"],
+            json!(format!("recommend:{:016x}", label::fnv1a64("nothing")))
+        );
     }
 
     #[test]

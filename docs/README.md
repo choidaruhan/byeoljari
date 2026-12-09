@@ -2,7 +2,7 @@
 title: Documentation
 type: overview
 status: approved
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # byeoljari Documentation

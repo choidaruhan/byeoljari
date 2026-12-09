@@ -46,7 +46,7 @@ group is ready:
 byeol label --list             # unlabeled search groups ready to judge
 byeol label --stats            # coverage: ready / unlabeled / conflicted
 byeol label <event_id> --verdict good --skills <id>
-byeol label --export           # print promotable eval cases
+byeol label --export           # write promotable eval cases to eval/labels-YYYY-MM-DD.json
 byeol eval --file eval/fresh4-en.json
 ```
 
