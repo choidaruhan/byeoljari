@@ -5,6 +5,7 @@
 // Storage and CLI wiring land in later steps; drop this once they use the helpers.
 #![allow(dead_code)]
 
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
 
@@ -274,6 +275,176 @@ pub fn append_label(path: &Path, label: &Label) -> std::io::Result<()> {
     file.write_all(&bytes)
 }
 
+/// How a group of search runs stands after applying its labels.
+///
+/// Variants carry whole labels on purpose: callers print them, so boxing would
+/// only move the clone around.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq)]
+pub enum GroupState {
+    /// No effective label lands on any run in the group.
+    Unlabeled,
+    /// One distinct judgement, either from a group-scope label or from
+    /// agreeing per-event labels.
+    Ready(Label),
+    /// Per-event labels disagree; a human must pick one.
+    Conflicted(Vec<Label>),
+}
+
+/// Every logged run that asked the same normalized query under one command.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group {
+    pub query_key: String,
+    pub query_norm: String,
+    pub events: Vec<Event>,
+    pub state: GroupState,
+}
+
+/// Counts over groups plus the read errors that never became labels.
+#[derive(Debug, Default, PartialEq)]
+pub struct LabelStats {
+    pub groups: usize,
+    pub ready: usize,
+    pub unlabeled: usize,
+    pub conflicted: usize,
+    pub by_verdict: BTreeMap<String, usize>,
+    pub by_issue: BTreeMap<String, usize>,
+    pub by_command: BTreeMap<String, BTreeMap<String, usize>>,
+    pub invalid_lines: usize,
+    pub invalid_labels: usize,
+    pub orphan_labels: usize,
+}
+
+/// Bucket runs into `(query_key, query_norm)` groups and decide each one.
+///
+/// Runs are deduped by `event_id` (the last line wins) so a retried write does
+/// not inflate a group's sample size. Groups come back sorted by
+/// `(query_key, query_norm)` so callers can sample deterministically.
+pub fn group_events(events: Vec<Event>, labels: &[Label]) -> Vec<Group> {
+    let mut index: HashMap<String, usize> = HashMap::new();
+    let mut unique: Vec<Event> = Vec::new();
+    for event in events {
+        match index.get(&event.event_id) {
+            Some(&slot) => unique[slot] = event,
+            None => {
+                index.insert(event.event_id.clone(), unique.len());
+                unique.push(event);
+            }
+        }
+    }
+
+    // Later labels in the file override earlier ones, so a plain insert keeps
+    // the last line for each key.
+    let mut group_labels: HashMap<(&str, &str), &Label> = HashMap::new();
+    let mut event_labels: HashMap<&str, &Label> = HashMap::new();
+    for label in labels {
+        match label.scope.as_str() {
+            "group" => {
+                group_labels.insert((label.query_key.as_str(), label.query_norm.as_str()), label);
+            }
+            "event" => {
+                event_labels.insert(label.event_id.as_str(), label);
+            }
+            _ => {}
+        }
+    }
+
+    let mut buckets: BTreeMap<(String, String), Vec<Event>> = BTreeMap::new();
+    for event in unique {
+        buckets
+            .entry((event.query_key.clone(), event.query_norm.clone()))
+            .or_default()
+            .push(event);
+    }
+
+    buckets
+        .into_iter()
+        .map(|((query_key, query_norm), events)| {
+            let state = match group_labels.get(&(query_key.as_str(), query_norm.as_str())) {
+                Some(label) => GroupState::Ready((*label).clone()),
+                None => {
+                    let mut distinct: Vec<Label> = Vec::new();
+                    let mut seen: Vec<(String, Option<String>, Vec<String>)> = Vec::new();
+                    for event in &events {
+                        let Some(label) = event_labels.get(event.event_id.as_str()) else {
+                            continue;
+                        };
+                        let mut skills = label.expected_skills.clone();
+                        skills.sort();
+                        let key = (label.verdict.clone(), label.issue.clone(), skills);
+                        if !seen.contains(&key) {
+                            seen.push(key);
+                            distinct.push((*label).clone());
+                        }
+                    }
+                    match distinct.len() {
+                        0 => GroupState::Unlabeled,
+                        1 => GroupState::Ready(distinct.remove(0)),
+                        _ => GroupState::Conflicted(distinct),
+                    }
+                }
+            };
+            Group {
+                query_key,
+                query_norm,
+                events,
+                state,
+            }
+        })
+        .collect()
+}
+
+/// Roll groups and read errors into one summary.
+///
+/// `by_verdict`, `by_issue`, and `by_command` count only ready groups; an
+/// unlabeled or conflicted group has no verdict worth tallying.
+pub fn summarize(
+    groups: &[Group],
+    labels: &[Label],
+    invalid_lines: usize,
+    invalid_labels: usize,
+) -> LabelStats {
+    let known: HashSet<&str> = groups
+        .iter()
+        .flat_map(|group| group.events.iter().map(|event| event.event_id.as_str()))
+        .collect();
+
+    let mut stats = LabelStats {
+        groups: groups.len(),
+        invalid_lines,
+        invalid_labels,
+        orphan_labels: labels
+            .iter()
+            .filter(|label| !known.contains(label.event_id.as_str()))
+            .count(),
+        ..LabelStats::default()
+    };
+
+    for group in groups {
+        match &group.state {
+            GroupState::Unlabeled => stats.unlabeled += 1,
+            GroupState::Conflicted(_) => stats.conflicted += 1,
+            GroupState::Ready(label) => {
+                stats.ready += 1;
+                *stats.by_verdict.entry(label.verdict.clone()).or_default() += 1;
+                if let Some(issue) = &label.issue {
+                    *stats.by_issue.entry(issue.clone()).or_default() += 1;
+                }
+                if let Some(event) = group.events.first() {
+                    *stats
+                        .by_command
+                        .entry(event.command.clone())
+                        .or_default()
+                        .entry(label.verdict.clone())
+                        .or_default() += 1;
+                }
+            }
+        }
+    }
+
+    stats
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -456,6 +627,71 @@ mod tests {
         assert_eq!(new_event_id(1, 2), "q-1-2");
         assert_eq!(new_label_id(1, 2), "l-1-2");
         assert_ne!(new_event_id(1, 2), new_event_id(2, 2));
+    }
+
+    #[test]
+    fn conflicting_event_labels_are_conflicted_not_latest() {
+        let events = vec![
+            event("q-1-2", "find", "review jwt"),
+            event("q-3-4", "find", "review jwt"),
+        ];
+        let labels = vec![
+            label("q-1-2", "good", None, &["a"]),
+            label("q-3-4", "bad", Some("ranking_failure"), &["a"]),
+        ];
+        let groups = group_events(events, &labels);
+        assert_eq!(groups.len(), 1);
+        assert!(matches!(groups[0].state, GroupState::Conflicted(_)));
+    }
+
+    #[test]
+    fn agreeing_event_labels_are_ready() {
+        let events = vec![
+            event("q-1-2", "find", "review jwt"),
+            event("q-3-4", "find", "review jwt"),
+        ];
+        let labels = vec![
+            label("q-1-2", "bad", Some("ranking_failure"), &["a"]),
+            label("q-3-4", "bad", Some("ranking_failure"), &["a"]),
+        ];
+        let groups = group_events(events, &labels);
+        assert!(matches!(groups[0].state, GroupState::Ready(_)));
+    }
+
+    #[test]
+    fn group_scope_label_overrides_conflict() {
+        let events = vec![
+            event("q-1-2", "find", "review jwt"),
+            event("q-3-4", "find", "review jwt"),
+        ];
+        let mut labels = vec![
+            label("q-1-2", "good", None, &["a"]),
+            label("q-3-4", "bad", Some("ranking_failure"), &["a"]),
+        ];
+        labels.push(scope_label("q-3-4", "bad", "ranking_failure", &["a"]));
+        let groups = group_events(events, &labels);
+        assert!(matches!(groups[0].state, GroupState::Ready(_)));
+    }
+
+    #[test]
+    fn duplicate_event_ids_collapse_to_the_last_line() {
+        let events = vec![
+            event("q-1-2", "find", "review jwt"),
+            event("q-1-2", "find", "review jwt"),
+        ];
+        let groups = group_events(events, &[]);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].events.len(), 1, "one run, not two");
+    }
+
+    #[test]
+    fn summarize_counts_orphan_labels_and_conflicts() {
+        let events = vec![event("q-1-2", "find", "review jwt")];
+        let labels = vec![label("q-999", "good", None, &["a"])];
+        let s = summarize(&group_events(events, &labels), &labels, 0, 0);
+        assert_eq!(s.groups, 1);
+        assert_eq!(s.unlabeled, 1);
+        assert_eq!(s.orphan_labels, 1);
     }
 
     #[test]
