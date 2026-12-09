@@ -39,6 +39,43 @@ pub fn query_key(command: Option<&str>, q: &str) -> String {
     )
 }
 
+/// Advance a splitmix64 state and return the next 64-bit output.
+pub fn splitmix64(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Pick `n` distinct indices from `0..len`, deterministically from `seed`.
+///
+/// A seeded Fisher-Yates shuffle moves the whole index range; the first
+/// `n.min(len)` slots are the sample, returned sorted so output is stable.
+pub fn sample_indices(len: usize, n: usize, seed: u64) -> Vec<usize> {
+    let take = n.min(len);
+    let mut indices: Vec<usize> = (0..len).collect();
+    let mut state = seed;
+    for i in (1..len).rev() {
+        let j = (splitmix64(&mut state) % (i as u64 + 1)) as usize;
+        indices.swap(i, j);
+    }
+    let mut chosen = indices[..take].to_vec();
+    chosen.sort_unstable();
+    chosen
+}
+
+/// Keep only candidates whose normalized query is not in `excluded`.
+pub fn retain_not_in(
+    candidates: Vec<(String, String)>,
+    excluded: &HashSet<String>,
+) -> Vec<(String, String)> {
+    candidates
+        .into_iter()
+        .filter(|(_, query_norm)| !excluded.contains(query_norm))
+        .collect()
+}
+
 /// Identifier for a logged search event.
 pub fn new_event_id(nanos: u128, pid: u32) -> String {
     format!("q-{nanos:x}-{pid:x}")
@@ -910,6 +947,29 @@ mod tests {
     fn mode_from_reads_sample_count() {
         let args = vec!["--sample".to_string(), "5".to_string()];
         assert!(matches!(mode_from(&args).unwrap(), Mode::Sample(5)));
+    }
+
+    #[test]
+    fn sample_indices_is_deterministic_and_bounded() {
+        let a = sample_indices(10, 3, 42);
+        assert_eq!(a, sample_indices(10, 3, 42));
+        assert_eq!(a.len(), 3);
+        assert!(a.iter().all(|&i| i < 10));
+        assert_eq!(sample_indices(3, 9, 1), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn sample_indices_different_seeds_differ() {
+        assert_ne!(sample_indices(50, 5, 1), sample_indices(50, 5, 2));
+    }
+
+    #[test]
+    fn retain_not_in_drops_eval_queries() {
+        let cands = vec![("k1".into(), "review jwt".into()), ("k2".into(), "new".into())];
+        let mut excluded = std::collections::HashSet::new();
+        excluded.insert("review jwt".to_string());
+        let kept = retain_not_in(cands, &excluded);
+        assert_eq!(kept, vec![("k2".to_string(), "new".to_string())]);
     }
 
     #[test]

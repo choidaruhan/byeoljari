@@ -1218,8 +1218,9 @@ fn run_label(args: &[String]) -> ExitCode {
         label::Mode::Stats => cmd_label_stats(args),
         label::Mode::Rate => cmd_rate(args),
         label::Mode::Interactive => cmd_interactive(args),
-        // Task 8 replaces this stub; Task 9 replaces export.
-        label::Mode::Sample(_) | label::Mode::Export => {
+        label::Mode::Sample(n) => cmd_sample(args, n),
+        // Task 9 replaces this stub.
+        label::Mode::Export => {
             eprintln!("byeol label: not implemented yet");
             ExitCode::from(2)
         }
@@ -1543,6 +1544,145 @@ fn cmd_interactive(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Kind of a group, read off its last run the same way `--interactive` does.
+fn group_kind(group: &label::Group) -> &'static str {
+    let Some(event) = group.events.last() else {
+        return "zero-result";
+    };
+    if event.results == 0 || event.top1.is_none() {
+        "zero-result"
+    } else if event.top1_score.is_some_and(|score| score < LOW_SCORE) {
+        "low-score"
+    } else {
+        "success"
+    }
+}
+
+/// Map `--kind` to one kind, or `None` when the flag is absent (all three).
+fn parse_kind_filter(value: Option<&str>) -> Result<Option<&'static str>, String> {
+    match value {
+        None => Ok(None),
+        Some("success") => Ok(Some("success")),
+        Some("zero-result") => Ok(Some("zero-result")),
+        Some("low-score") => Ok(Some("low-score")),
+        Some(other) => Err(format!(
+            "unknown --kind \"{other}\" (expected success, zero-result, or low-score)"
+        )),
+    }
+}
+
+/// Normalized queries already covered by any embedded eval set.
+fn eval_query_norms() -> HashSet<String> {
+    let mut norms = HashSet::new();
+    for set in EVAL_SETS {
+        let Some(text) = eval_text(set) else {
+            continue;
+        };
+        let Ok(cases) = serde_json::from_str::<Vec<eval::Case>>(text) else {
+            continue;
+        };
+        for case in cases {
+            norms.insert(label::normalize_query(&case.query));
+        }
+    }
+    norms
+}
+
+fn cmd_sample(args: &[String], n: usize) -> ExitCode {
+    let json_out = args.iter().any(|a| a == "--json");
+    let include_eval = args.iter().any(|a| a == "--include-eval");
+    let kind_filter = match parse_kind_filter(value_of(args, "--kind")) {
+        Ok(kind) => kind,
+        Err(e) => {
+            eprintln!("byeol label: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let seed = match value_of(args, "--seed") {
+        None => now_secs(),
+        Some(value) => match value.parse::<u64>() {
+            Ok(seed) => seed,
+            Err(_) => {
+                eprintln!("byeol label: invalid --seed \"{value}\" (expected an unsigned integer)");
+                return ExitCode::from(2);
+            }
+        },
+    };
+
+    let (groups, _labels, _invalid_lines, _invalid_labels) = label_groups();
+    let mut candidates: Vec<&label::Group> = groups
+        .iter()
+        .filter(|group| matches!(group.state, label::GroupState::Unlabeled))
+        .filter(|group| kind_filter.is_none_or(|kind| group_kind(group) == kind))
+        .collect();
+    candidates.sort_by(|a, b| {
+        a.query_key
+            .cmp(&b.query_key)
+            .then_with(|| a.query_norm.cmp(&b.query_norm))
+    });
+
+    let pairs: Vec<(String, String)> = candidates
+        .iter()
+        .map(|group| (group.query_key.clone(), group.query_norm.clone()))
+        .collect();
+    let pairs = if include_eval {
+        pairs
+    } else {
+        label::retain_not_in(pairs, &eval_query_norms())
+    };
+    let by_key: HashMap<(&str, &str), &label::Group> = candidates
+        .iter()
+        .map(|group| ((group.query_key.as_str(), group.query_norm.as_str()), *group))
+        .collect();
+    let picked: Vec<&label::Group> = pairs
+        .iter()
+        .map(|(key, norm)| by_key[&(key.as_str(), norm.as_str())])
+        .collect();
+
+    let chosen = label::sample_indices(picked.len(), n, seed);
+
+    if json_out {
+        let rows: Vec<serde_json::Value> = chosen
+            .iter()
+            .map(|&i| {
+                let group = picked[i];
+                let last = group.events.last();
+                json!({
+                    "query_key": group.query_key,
+                    "query_norm": group.query_norm,
+                    "query": last.map(|e| e.query.clone()).unwrap_or_default(),
+                    "command": last.map(|e| e.command.clone()).unwrap_or_default(),
+                    "kind": group_kind(group),
+                })
+            })
+            .collect();
+        let payload = json!({ "seed": seed, "groups": rows });
+        println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+        return ExitCode::SUCCESS;
+    }
+
+    println!("seed: {seed}");
+    if chosen.is_empty() {
+        println!("no candidates");
+        return ExitCode::SUCCESS;
+    }
+    for &i in &chosen {
+        let group = picked[i];
+        let query = group
+            .events
+            .last()
+            .map(|e| e.query.as_str())
+            .unwrap_or_default();
+        println!(
+            "  [{}] {} ({})",
+            group_kind(group),
+            query,
+            group.events.len()
+        );
+    }
+    ExitCode::SUCCESS
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1602,6 +1742,17 @@ mod tests {
         assert!(validate_args(&["--nope".into()], &["--list"], &[], true).is_err());
         assert!(validate_args(&["--nope".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_err());
         assert!(validate_args(&["--list".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_ok());
+    }
+
+    #[test]
+    fn parse_kind_filter_accepts_known_kinds_only() {
+        assert_eq!(parse_kind_filter(None), Ok(None));
+        assert_eq!(parse_kind_filter(Some("success")), Ok(Some("success")));
+        assert_eq!(parse_kind_filter(Some("zero-result")), Ok(Some("zero-result")));
+        assert_eq!(parse_kind_filter(Some("low-score")), Ok(Some("low-score")));
+        let err = parse_kind_filter(Some("bogus")).unwrap_err();
+        assert!(err.contains("bogus"), "{err}");
+        assert!(err.contains("zero-result"), "lists valid kinds: {err}");
     }
 
     #[test]
