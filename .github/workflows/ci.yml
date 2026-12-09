@@ -13,3 +13,4 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked
       - run: ./scripts/release-check.sh
+      - run: ./scripts/e2e-labeling.sh
