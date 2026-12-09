@@ -1,6 +1,4 @@
-//! Normalization, keys, and ids for labeling search traffic.
-//!
-//! Everything here is pure: no I/O, no clock, no environment access.
+//! Normalization, keys, ids, labels, and log storage for search traffic.
 
 // Storage and CLI wiring land in later steps; drop this once they use the helpers.
 #![allow(dead_code)]
@@ -8,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -241,6 +240,62 @@ pub fn validate_label(
         ));
     }
     Ok(())
+}
+
+/// Build a label for one logged event, copying its identity and observed top5.
+///
+/// The event's own `query_key`, `query_norm`, and `command` are reused as-is:
+/// legacy rows carry synthesized values that must not be recomputed. `scope`
+/// must be exactly `event` or `group`.
+pub fn label_for_event(
+    events: &[Event],
+    event_id: &str,
+    verdict: &str,
+    issue: Option<&str>,
+    skills: &[String],
+    note: &str,
+    scope: &str,
+) -> Result<Label, String> {
+    let event = events
+        .iter()
+        .find(|e| e.event_id == event_id)
+        .ok_or_else(|| format!("unknown event_id: {event_id}"))?;
+    validate_label(verdict, issue, skills)?;
+    if scope != "event" && scope != "group" {
+        return Err(format!(
+            "unknown scope \"{scope}\" (expected \"event\" or \"group\")"
+        ));
+    }
+    Ok(Label {
+        label_id: new_label_id(now_nanos(), std::process::id()),
+        event_id: event.event_id.clone(),
+        query_key: event.query_key.clone(),
+        query_norm: event.query_norm.clone(),
+        query: event.query.clone(),
+        command: event.command.clone(),
+        verdict: verdict.to_string(),
+        issue: issue.map(str::to_string),
+        scope: scope.to_string(),
+        expected_skills: skills.to_vec(),
+        observed_top5: event.top5.clone(),
+        evaluator: std::env::var("USER").unwrap_or_else(|_| "unknown".into()),
+        note: note.to_string(),
+        judged_at: utc_rfc3339(now_secs()),
+    })
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn now_nanos() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
 }
 
 /// Read `labels.jsonl`, skipping broken lines. Returns `(labels, invalid)`.
@@ -625,6 +680,44 @@ mod tests {
             validate_label("good", None, &[]).is_err(),
             "good needs expected_skills"
         );
+    }
+
+    #[test]
+    fn label_for_event_carries_observed_top5_and_scope() {
+        let events = vec![event("q-1-2", "find", "review jwt")];
+        let l = label_for_event(
+            &events,
+            "q-1-2",
+            "bad",
+            Some("ranking_failure"),
+            &["a".into()],
+            "n",
+            "event",
+        )
+        .unwrap();
+        assert_eq!(l.observed_top5, vec!["a", "b"]);
+        assert_eq!(l.scope, "event");
+        assert_eq!(l.query_key, query_key(Some("find"), "review jwt"));
+        assert_eq!(l.query_norm, "review jwt");
+        assert_eq!(l.command, "find");
+        assert_eq!(l.note, "n");
+        assert!(l.label_id.starts_with("l-"));
+    }
+
+    #[test]
+    fn label_for_event_rejects_unknown_event_id() {
+        let events = vec![event("q-1-2", "find", "review jwt")];
+        let err = label_for_event(&events, "q-9-9", "good", None, &["a".into()], "", "event")
+            .unwrap_err();
+        assert!(err.contains("q-9-9"));
+    }
+
+    #[test]
+    fn label_for_event_rejects_unknown_scope() {
+        let events = vec![event("q-1-2", "find", "review jwt")];
+        let err = label_for_event(&events, "q-1-2", "good", None, &["a".into()], "", "bogus")
+            .unwrap_err();
+        assert!(err.contains("bogus"), "{err}");
     }
 
     #[test]

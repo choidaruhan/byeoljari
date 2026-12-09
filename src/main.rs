@@ -8,6 +8,7 @@ mod search;
 mod visibility;
 
 use std::collections::{HashMap, HashSet};
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -1215,11 +1216,10 @@ fn run_label(args: &[String]) -> ExitCode {
     match mode {
         label::Mode::List => cmd_label_list(args),
         label::Mode::Stats => cmd_label_stats(args),
-        // Tasks 7-9 replace these stubs.
-        label::Mode::Sample(_)
-        | label::Mode::Export
-        | label::Mode::Interactive
-        | label::Mode::Rate => {
+        label::Mode::Rate => cmd_rate(args),
+        label::Mode::Interactive => cmd_interactive(args),
+        // Task 8 replaces this stub; Task 9 replaces export.
+        label::Mode::Sample(_) | label::Mode::Export => {
             eprintln!("byeol label: not implemented yet");
             ExitCode::from(2)
         }
@@ -1349,6 +1349,200 @@ fn cmd_label_stats(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Split `--skills` on commas, trim, drop empties, and dedupe in order.
+fn parse_skills(raw: &str) -> Vec<String> {
+    let mut skills: Vec<String> = Vec::new();
+    for part in raw.split(',') {
+        let skill = part.trim();
+        if skill.is_empty() || skills.iter().any(|s| s == skill) {
+            continue;
+        }
+        skills.push(skill.to_string());
+    }
+    skills
+}
+
+fn cmd_rate(args: &[String]) -> ExitCode {
+    let event_id = positional_query(args, LABEL_VALUED);
+    if event_id.is_empty() {
+        eprintln!("byeol label: missing event_id");
+        return ExitCode::from(2);
+    }
+    let Some(raw_verdict) = value_of(args, "--verdict") else {
+        eprintln!("byeol label: missing --verdict");
+        return ExitCode::from(2);
+    };
+    let Some(verdict) = label::parse_verdict(raw_verdict) else {
+        eprintln!("byeol label: unknown verdict \"{raw_verdict}\"");
+        return ExitCode::from(2);
+    };
+    let issue = value_of(args, "--issue");
+    let skills = parse_skills(value_of(args, "--skills").unwrap_or(""));
+    let note = value_of(args, "--note").unwrap_or("");
+    let scope = value_of(args, "--scope").unwrap_or("event");
+
+    let dir = data_dir();
+    let (events, _invalid_lines) = label::read_events(&dir.join("queries.jsonl"));
+    let label = match label::label_for_event(
+        &events,
+        &event_id,
+        verdict,
+        issue,
+        &skills,
+        note,
+        scope,
+    ) {
+        Ok(label) => label,
+        Err(e) => {
+            eprintln!("byeol label: {e}");
+            return ExitCode::from(2);
+        }
+    };
+
+    if std::env::var("BYEOLJARI_NO_LOG").is_ok() {
+        println!("BYEOLJARI_NO_LOG set; not writing {}", label.label_id);
+        return ExitCode::SUCCESS;
+    }
+    if let Err(e) = label::append_label(&dir.join("labels.jsonl"), &label) {
+        eprintln!("byeol label: {e}");
+        return ExitCode::from(2);
+    }
+    println!("{}", label.label_id);
+    ExitCode::SUCCESS
+}
+
+/// Print a prompt and read one trimmed line. `None` means EOF or a read error.
+fn prompt_line(stdin: &std::io::Stdin, prompt: &str) -> Option<String> {
+    use std::io::Write;
+    print!("{prompt}");
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    match stdin.read_line(&mut line) {
+        Ok(0) | Err(_) => None,
+        Ok(_) => Some(line.trim().to_string()),
+    }
+}
+
+fn cmd_interactive(args: &[String]) -> ExitCode {
+    if !std::io::stdin().is_terminal() {
+        eprintln!("byeol label: --interactive needs a terminal");
+        return ExitCode::from(2);
+    }
+    let limit = match value_of(args, "--limit") {
+        None => 20,
+        Some(value) => match value.parse::<usize>() {
+            Ok(n) if n > 0 => n,
+            _ => {
+                eprintln!("byeol label: invalid --limit \"{value}\" (expected a positive integer)");
+                return ExitCode::from(2);
+            }
+        },
+    };
+    let all = args.iter().any(|a| a == "--all");
+
+    let dir = data_dir();
+    let (events, _invalid_lines) = label::read_events(&dir.join("queries.jsonl"));
+    let (labels, _invalid_labels) = label::read_labels(&dir.join("labels.jsonl"));
+    let groups = label::group_events(events.clone(), &labels);
+    let selected: Vec<&label::Group> = groups
+        .iter()
+        .filter(|group| matches!(group.state, label::GroupState::Unlabeled))
+        .filter(|group| all || !contains_hangul(&group.query_norm))
+        .take(limit)
+        .collect();
+
+    if selected.is_empty() {
+        println!("no groups");
+        return ExitCode::SUCCESS;
+    }
+
+    let stdin = std::io::stdin();
+    let mut labeled = 0;
+    for group in selected {
+        let Some(event) = group.events.last() else {
+            continue;
+        };
+        println!();
+        println!("query: {}", event.query);
+        if event.top5.is_empty() {
+            println!("top5: (none)");
+        } else {
+            println!("top5: {}", event.top5.join(", "));
+        }
+
+        let mut stop = false;
+        loop {
+            let Some(input) = prompt_line(&stdin, "verdict [g/b/u/a/?/q]> ") else {
+                stop = true;
+                break;
+            };
+            if input == "q" {
+                stop = true;
+                break;
+            }
+            let Some(verdict) = label::parse_verdict(&input) else {
+                println!("unknown verdict \"{input}\"");
+                continue;
+            };
+            let mut skills = Vec::new();
+            if matches!(verdict, "good" | "bad") {
+                let Some(raw) = prompt_line(&stdin, "expected skills (comma list)> ") else {
+                    stop = true;
+                    break;
+                };
+                skills = parse_skills(&raw);
+            }
+            let mut issue = None;
+            if verdict == "bad" {
+                let prompt = "issue [r=retrieval_failure/k=ranking_failure]> ";
+                let Some(raw) = prompt_line(&stdin, prompt) else {
+                    stop = true;
+                    break;
+                };
+                issue = match raw.as_str() {
+                    "r" => Some("retrieval_failure"),
+                    "k" => Some("ranking_failure"),
+                    other => {
+                        println!("unknown issue \"{other}\"");
+                        continue;
+                    }
+                };
+            }
+            match label::label_for_event(
+                &events,
+                &event.event_id,
+                verdict,
+                issue,
+                &skills,
+                "",
+                "event",
+            ) {
+                Ok(label) => {
+                    if std::env::var("BYEOLJARI_NO_LOG").is_ok() {
+                        println!("BYEOLJARI_NO_LOG set; not writing {}", label.label_id);
+                    } else if let Err(e) = label::append_label(&dir.join("labels.jsonl"), &label) {
+                        eprintln!("byeol label: {e}");
+                        return ExitCode::from(2);
+                    } else {
+                        println!("{}", label.label_id);
+                    }
+                    labeled += 1;
+                    break;
+                }
+                Err(e) => {
+                    println!("{e}");
+                    continue;
+                }
+            }
+        }
+        if stop {
+            break;
+        }
+    }
+    println!("labeled {labeled}");
+    ExitCode::SUCCESS
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1391,6 +1585,16 @@ mod tests {
     fn validate_args_respects_positionals() {
         assert!(validate_args(&["query".into()], &[], &[], true).is_ok());
         assert!(validate_args(&["query".into()], &[], &[], false).is_err());
+    }
+
+    #[test]
+    fn parse_skills_trims_drops_empty_and_dedupes() {
+        assert_eq!(
+            parse_skills(" a, b , ,a,c,b "),
+            vec!["a".to_string(), "b".to_string(), "c".to_string()]
+        );
+        assert!(parse_skills("").is_empty());
+        assert!(parse_skills(" , ").is_empty());
     }
 
     #[test]
