@@ -4,6 +4,48 @@ All notable changes to this project. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project uses `0.x`
 versions until the CLI stabilizes.
 
+## [0.5.0] - 2026-12-09
+
+BM25 stays the default path. A judge is an optional second stage you turn on.
+
+### Added
+
+- `byeol recommend --judge`: re-orders the top 20 candidates and reports
+  per-candidate capability plus a "nothing fits" probability.
+- `--judge-cmd <command>` and `BYEOL_JUDGE_CMD` for any external judge. The
+  contract is JSON on stdin, JSON on stdout; `{"order": [...]}` and
+  `{"results": [{"id", "capable", "relevance"}]}` are both accepted.
+- `--judge-log <path>`: one JSONL line per run with the BM25 pool, the judge's
+  verdicts and the final ranking, so a different judge can be compared on the
+  same candidates.
+- `scripts/byeol-judge-jev`, `scripts/byeol-judge-local` and
+  `scripts/install-judge-wrappers.sh` (absolute-path install).
+- `eval/real-en-40-broad.json`: labels widened to every skill that covers a task.
+- `docs/benchmarks/2026-12-09-judge.md`: conditions, results, biases and the raw
+  runs for two datasets.
+
+### Changed
+
+- Judge resolution order: `--judge-cmd`, then `BYEOL_JUDGE_CMD`, then
+  `byeol-judge-jev`, then `byeol-judge-local`. An explicit command always wins.
+- The judge sees the whole BM25 pool, so a candidate the lexical thresholds
+  would drop can still be promoted.
+
+### Reliability
+
+- Judge failure, timeout or bad JSON falls back to BM25 order with exit 0 and
+  `"judge": {"applied": false, "error": ...}`; the lexical path never depends on
+  the judge.
+- Unknown judge ids are dropped, duplicates collapse, missing ids keep their
+  BM25 order, and equal relevance keeps BM25 order.
+- `none` (the judge's own answer) and `none_from_candidates` (1 - best
+  relevance) are reported separately, with `contradiction` when they disagree.
+
+### Performance
+
+- Default recommendation is unchanged: lexical, about 20ms, no process.
+- Jev with 20 candidates: median 953ms. Local 2B: median 4.87s.
+
 ## [0.4.0] - 2026-12-08
 
 The tool is now an English-only skill search CLI. Everything that changed which
