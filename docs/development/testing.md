@@ -37,6 +37,24 @@ cargo run -- eval --set heldout-en-30
 
 Metrics are precision@1, recall@3, and recall@5.
 
+## Labeling and Promotion
+
+Real searches are labeled locally, then promoted into eval sets only when the
+group is ready:
+
+```bash
+byeol label --list             # unlabeled search groups ready to judge
+byeol label --stats            # coverage: ready / unlabeled / conflicted
+byeol label <event_id> --verdict good --skills <id>
+byeol label --export           # print promotable eval cases
+byeol eval --file eval/fresh4-en.json
+```
+
+`labels.jsonl` is append-only, and the unit of analysis is the `query_key`
+group; a group with conflicting labels is `conflicted` and never exported
+automatically. Labels live locally in `labels.jsonl`; only promoted
+`eval/*.json` files are committed.
+
 ## Adoption Logs
 
 ```bash

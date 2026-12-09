@@ -4,6 +4,27 @@ All notable changes to this project. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project uses `0.x`
 versions until the CLI stabilizes.
 
+## [0.7.0] - 2026-12-09
+
+No search change. This release makes real usage labelable and promotable.
+
+### Added
+
+- `byeol label --list|--stats|--sample|--export|--interactive` and
+  `byeol label <event_id> --verdict ...`. Labels are append-only JSONL
+  (`labels.jsonl`); the unit of analysis is the `query_key` group.
+- `queries.jsonl` lines now carry `event_id`, `query_key`, and `query_norm`.
+  Old lines without ids still load and group under `legacy`.
+- `byeol misses` separates `non-english` rows and flags `legacy` rows.
+- `byeol eval --file <path>` evaluates a promoted file without a rebuild.
+- `scripts/release-check.sh` asserts the release binary version matches the manifest.
+
+### Changed
+
+- `byeol misses` hides `non-english` rows by default; `--all` shows them.
+- A `query_key` group with conflicting event labels is reported as `conflicted`
+  and is never exported automatically.
+
 ## [0.6.1] - 2026-12-09
 
 Two correctness fixes. No search or judging change.

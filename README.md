@@ -57,6 +57,8 @@ byeol find "review jwt" --root ~/team-skills   # extra or override roots
 byeol status           # effective skills, per-root counts, duplicates
 byeol eval --set heldout-en   # routing quality
 byeol stats                   # local query log summary
+byeol label --stats            # label coverage: ready / unlabeled / conflicted
+byeol label <event_id> --verdict bad --issue ranking_failure --skills <id>  # judge a real search
 ```
 
 `find` returns candidates; `load` opens the chosen ID. This works without an
@@ -250,6 +252,7 @@ queries 90%, and end-to-end 85%.
 ```bash
 byeol stats     # retrieval counts + judge health
 byeol misses    # queries that found nothing, or only weak matches
+byeol label --list             # unlabeled search groups ready to judge
 ```
 
 `stats` splits the two pipelines so the denominators stay honest:
