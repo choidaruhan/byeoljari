@@ -397,7 +397,9 @@ pub fn group_events(events: Vec<Event>, labels: &[Label]) -> Vec<Group> {
 /// Roll groups and read errors into one summary.
 ///
 /// `by_verdict`, `by_issue`, and `by_command` count only ready groups; an
-/// unlabeled or conflicted group has no verdict worth tallying.
+/// unlabeled or conflicted group has no verdict worth tallying. Orphans are
+/// event-scope labels whose `event_id` no run carries; group-scope labels are
+/// keyed by `(query_key, query_norm)` and are never orphans.
 pub fn summarize(
     groups: &[Group],
     labels: &[Label],
@@ -415,6 +417,7 @@ pub fn summarize(
         invalid_labels,
         orphan_labels: labels
             .iter()
+            .filter(|label| label.scope == "event")
             .filter(|label| !known.contains(label.event_id.as_str()))
             .count(),
         ..LabelStats::default()
@@ -692,6 +695,18 @@ mod tests {
         assert_eq!(s.groups, 1);
         assert_eq!(s.unlabeled, 1);
         assert_eq!(s.orphan_labels, 1);
+    }
+
+    #[test]
+    fn group_scope_labels_are_never_counted_as_orphans() {
+        let events = vec![event("q-1-2", "find", "review jwt")];
+        let labels = vec![
+            label("q-999", "good", None, &["a"]),
+            scope_label("q-999", "bad", "ranking_failure", &["a"]),
+        ];
+        let s = summarize(&group_events(events, &labels), &labels, 0, 0);
+        assert_eq!(s.orphan_labels, 1, "only the event-scope label is orphaned");
+        assert_eq!(s.ready, 1, "the group label still decides the group");
     }
 
     #[test]
