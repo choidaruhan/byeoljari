@@ -65,7 +65,7 @@ usage:
   byeol recommend \"<task>\" [--limit 5] [--judge [--judge-cmd <cmd>]] [--judge-topk 20] [--root <path>]...
   byeol load <id> [--json] [--root <path>]...
   byeol status [--root <path>]...
-  byeol eval [--verbose] [--json] [--set <name>] [--root <path>]...
+  byeol eval [--verbose] [--json] [--set <name>|--file <path>] [--root <path>]...
   byeol stats [--json]
   byeol misses [--json] [--limit 20]
   byeol label --list|--stats|--sample N|--export|--interactive [...]
@@ -595,36 +595,66 @@ fn eval_text(set: &str) -> Option<&'static str> {
     })
 }
 
+/// `--set` and `--file` both choose where cases come from; only one may win.
+fn eval_source_conflict(args: &[String]) -> bool {
+    value_of(args, "--set").is_some() && value_of(args, "--file").is_some()
+}
+
 fn run_eval(args: &[String]) -> ExitCode {
     if let Err(e) = validate_args(
         args,
         &[
             "--set",
+            "--file",
             "--verbose",
             "--json",
             "--limit",
             "--root",
         ],
-        &["--set", "--limit", "--root"],
+        &["--set", "--file", "--limit", "--root"],
         false,
     ) {
         eprintln!("byeol eval: {e}");
         return ExitCode::from(2);
     }
-    // Embedded at build time so the installed binary does not depend on the repo.
-    let set = value_of(args, "--set").unwrap_or("dev-en");
-    let Some(text) = eval_text(set) else {
-        eprintln!(
-            "byeol eval: unknown set \"{set}\" (one of: {})",
-            EVAL_SETS.join(", ")
-        );
+    if eval_source_conflict(args) {
+        eprintln!("byeol eval: use only one of --set or --file");
         return ExitCode::from(2);
-    };
-    let cases: Vec<eval::Case> = match serde_json::from_str(text) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("byeol eval: invalid embedded eval data: {e}");
-            return ExitCode::from(2);
+    }
+    let cases: Vec<eval::Case> = match value_of(args, "--file") {
+        Some(path) => {
+            let text = match std::fs::read_to_string(path) {
+                Ok(text) => text,
+                Err(e) => {
+                    eprintln!("byeol eval: {path}: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            match eval::cases_from_json(&text) {
+                Ok(cases) => cases,
+                Err(e) => {
+                    eprintln!("byeol eval: {path}: {e}");
+                    return ExitCode::from(2);
+                }
+            }
+        }
+        None => {
+            // Embedded at build time so the installed binary does not depend on the repo.
+            let set = value_of(args, "--set").unwrap_or("dev-en");
+            let Some(text) = eval_text(set) else {
+                eprintln!(
+                    "byeol eval: unknown set \"{set}\" (one of: {})",
+                    EVAL_SETS.join(", ")
+                );
+                return ExitCode::from(2);
+            };
+            match serde_json::from_str(text) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("byeol eval: invalid embedded eval data: {e}");
+                    return ExitCode::from(2);
+                }
+            }
         }
     };
     let roots = roots_from(args);
@@ -1219,11 +1249,7 @@ fn run_label(args: &[String]) -> ExitCode {
         label::Mode::Rate => cmd_rate(args),
         label::Mode::Interactive => cmd_interactive(args),
         label::Mode::Sample(n) => cmd_sample(args, n),
-        // Task 9 replaces this stub.
-        label::Mode::Export => {
-            eprintln!("byeol label: not implemented yet");
-            ExitCode::from(2)
-        }
+        label::Mode::Export => cmd_export(args),
     }
 }
 
@@ -1346,6 +1372,72 @@ fn cmd_label_stats(args: &[String]) -> ExitCode {
         for (verdict, n) in verdicts {
             println!("command {command} verdict {verdict}: {n}");
         }
+    }
+    ExitCode::SUCCESS
+}
+
+/// First free sibling of `path`, numbering `-2`, `-3`, … before the extension.
+fn free_path(path: &Path) -> PathBuf {
+    if !path.exists() {
+        return path.to_path_buf();
+    }
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("labels");
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("json");
+    let parent = path.parent().unwrap_or_else(|| Path::new(""));
+    let mut n = 2;
+    loop {
+        let candidate = parent.join(format!("{stem}-{n}.{ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+/// Write ready `find` labels as an eval case file.
+fn cmd_export(args: &[String]) -> ExitCode {
+    let command = value_of(args, "--command").unwrap_or("find");
+    if let Err(e) = label::check_export_command(command) {
+        eprintln!("byeol label: {e}");
+        return ExitCode::from(2);
+    }
+    let (groups, _labels, _invalid_lines, _invalid_labels) = label_groups();
+    let (cases, conflicted) = label::export_cases(&groups);
+
+    let out = match value_of(args, "--out") {
+        Some(path) => PathBuf::from(path),
+        None => {
+            let stamp = label::utc_rfc3339(now_secs());
+            PathBuf::from(format!("eval/labels-{}.json", &stamp[..10]))
+        }
+    };
+    let out = free_path(&out);
+
+    let text = match serde_json::to_string_pretty(&cases) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln!("byeol label: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if let Some(parent) = out.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(e) = std::fs::create_dir_all(parent)
+    {
+        eprintln!("byeol label: {}: {e}", parent.display());
+        return ExitCode::from(2);
+    }
+    if let Err(e) = std::fs::write(&out, format!("{text}\n")) {
+        eprintln!("byeol label: {}: {e}", out.display());
+        return ExitCode::from(2);
+    }
+    println!("{}", out.display());
+    if !conflicted.is_empty() {
+        eprintln!(
+            "skipped {} conflicted group(s): {}",
+            conflicted.len(),
+            conflicted.join(", ")
+        );
     }
     ExitCode::SUCCESS
 }
@@ -1725,6 +1817,19 @@ mod tests {
     fn validate_args_respects_positionals() {
         assert!(validate_args(&["query".into()], &[], &[], true).is_ok());
         assert!(validate_args(&["query".into()], &[], &[], false).is_err());
+    }
+
+    #[test]
+    fn eval_rejects_set_and_file_together() {
+        let args = vec![
+            "--set".to_string(),
+            "dev-en".to_string(),
+            "--file".to_string(),
+            "x.json".to_string(),
+        ];
+        assert!(validate_args(&args, &["--set", "--file"], &["--set", "--file"], false).is_ok());
+        assert!(eval_source_conflict(&args));
+        assert!(!eval_source_conflict(&["--set".into(), "dev-en".into()]));
     }
 
     #[test]

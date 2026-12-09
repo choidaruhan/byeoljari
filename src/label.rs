@@ -1,7 +1,4 @@
-//! Normalization, keys, ids, labels, and log storage for search traffic.
-
-// Storage and CLI wiring land in later steps; drop this once they use the helpers.
-#![allow(dead_code)]
+//! Normalization, keys, ids, labels, log storage, and export for search traffic.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
@@ -9,6 +6,8 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+
+use crate::eval;
 
 /// Collapse runs of whitespace and lowercase, so the same query has one key.
 pub fn normalize_query(q: &str) -> String {
@@ -540,6 +539,60 @@ pub fn summarize(
     stats
 }
 
+/// Export only supports `find`: eval scores BM25, which only `find` uses.
+pub fn check_export_command(command: &str) -> Result<(), String> {
+    if command == "find" {
+        Ok(())
+    } else {
+        Err("only find labels can be promoted (eval scores BM25)".into())
+    }
+}
+
+/// Promote ready `find` labels into eval cases.
+///
+/// Only a settled `good`/`bad` judgement with at least one expected skill names
+/// an answer worth checking. A conflicted group has no single answer, so its
+/// key is reported instead of guessing. Cases are sorted by `query_norm` so
+/// repeated exports stay byte-identical.
+pub fn export_cases(groups: &[Group]) -> (Vec<eval::Case>, Vec<String>) {
+    let mut cases: Vec<(String, eval::Case)> = Vec::new();
+    let mut conflicted: Vec<String> = Vec::new();
+    for group in groups {
+        match &group.state {
+            GroupState::Conflicted(_) => conflicted.push(group.query_key.clone()),
+            GroupState::Ready(label) => {
+                let command = group
+                    .events
+                    .first()
+                    .map(|event| event.command.as_str())
+                    .unwrap_or_default();
+                if command != "find"
+                    || !matches!(label.verdict.as_str(), "good" | "bad")
+                    || label.expected_skills.is_empty()
+                {
+                    continue;
+                }
+                let query = group
+                    .events
+                    .first()
+                    .map(|event| event.query.clone())
+                    .unwrap_or_default();
+                let case = eval::Case {
+                    query,
+                    expected: label.expected_skills.clone(),
+                    domain: Some("labels".to_string()),
+                };
+                cases.push((group.query_norm.clone(), case));
+            }
+            GroupState::Unlabeled => {}
+        }
+    }
+    cases.sort_by(|a, b| a.0.cmp(&b.0));
+    conflicted.sort();
+    conflicted.dedup();
+    (cases.into_iter().map(|(_, case)| case).collect(), conflicted)
+}
+
 /// Which subcommand `byeol label` runs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Mode {
@@ -970,6 +1023,47 @@ mod tests {
         excluded.insert("review jwt".to_string());
         let kept = retain_not_in(cands, &excluded);
         assert_eq!(kept, vec![("k2".to_string(), "new".to_string())]);
+    }
+
+    #[test]
+    fn export_keeps_find_good_and_bad_only() {
+        let events = vec![
+            event("q-1-2", "find", "review jwt"),
+            event("q-3-4", "recommend", "deploy app"),
+            event("q-5-6", "find", "ambiguous thing"),
+        ];
+        let labels = vec![
+            label("q-1-2", "bad", Some("ranking_failure"), &["a"]),
+            label("q-3-4", "good", None, &["b"]),
+            label("q-5-6", "ambiguous", Some("ambiguous_query"), &[]),
+        ];
+        let (cases, conflicted) = export_cases(&group_events(events, &labels));
+        assert_eq!(cases.len(), 1);
+        assert_eq!(cases[0].query, "review jwt");
+        assert_eq!(cases[0].expected, vec!["a"]);
+        assert_eq!(cases[0].domain, Some("labels".to_string()));
+        assert!(conflicted.is_empty());
+    }
+
+    #[test]
+    fn export_skips_conflicted_groups_and_reports_them() {
+        let events = vec![
+            event("q-1-2", "find", "review jwt"),
+            event("q-3-4", "find", "review jwt"),
+        ];
+        let labels = vec![
+            label("q-1-2", "good", None, &["a"]),
+            label("q-3-4", "bad", Some("ranking_failure"), &["a"]),
+        ];
+        let (cases, conflicted) = export_cases(&group_events(events, &labels));
+        assert!(cases.is_empty());
+        assert_eq!(conflicted.len(), 1);
+    }
+
+    #[test]
+    fn export_command_rejects_recommend() {
+        assert!(check_export_command("find").is_ok());
+        assert!(check_export_command("recommend").is_err());
     }
 
     #[test]

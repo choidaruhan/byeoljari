@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use crate::search::{bm25_rank, load_skills};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct Case {
     pub query: String,
     #[serde(rename = "expect")]
@@ -42,6 +42,11 @@ pub struct EvalResult {
     pub r5: usize,
     pub by_domain: BTreeMap<String, DomainStat>,
     pub rows: Vec<Row>,
+}
+
+/// Parse a JSON case list, as exported by `byeol label --export`.
+pub fn cases_from_json(text: &str) -> Result<Vec<Case>, String> {
+    serde_json::from_str(text).map_err(|e| e.to_string())
 }
 
 pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf]) -> EvalResult {
@@ -112,3 +117,15 @@ pub fn unknown_expectations(cases: &[Case], roots: &[PathBuf]) -> Vec<String> {
     unknown
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cases_from_json_reads_the_exported_schema() {
+        let text = r#"[{"query":"review jwt","expect":["a"],"domain":"labels"}]"#;
+        let cases = cases_from_json(text).unwrap();
+        assert_eq!(cases.len(), 1);
+        assert_eq!(cases[0].expected, vec!["a"]);
+    }
+}
