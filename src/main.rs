@@ -1,6 +1,7 @@
 //! byeoljari - find the right agent skill for the task, and load only that one.
 
 mod eval;
+mod judge;
 mod recommend;
 mod search;
 mod visibility;
@@ -57,7 +58,7 @@ fn print_help() {
 
 usage:
   byeol find \"<task>\" [--limit 5] [--json] [--all] [--root <path>]...
-  byeol recommend \"<task>\" [--limit 5] [--root <path>]...
+  byeol recommend \"<task>\" [--limit 5] [--judge [--judge-cmd <cmd>]] [--judge-topk 20] [--root <path>]...
   byeol load <id> [--json] [--root <path>]...
   byeol status [--root <path>]...
   byeol eval [--verbose] [--json] [--set <name>] [--root <path>]...
@@ -256,8 +257,77 @@ fn run_find(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Find an executable on PATH.
+fn on_path(name: &str) -> Option<String> {
+    let out = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("command -v {name}"))
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (!path.is_empty()).then_some(path)
+}
+
+/// Resolve the judge command, most explicit first:
+///
+/// 1. `--judge-cmd <cmd>`
+/// 2. `BYEOL_JUDGE_CMD`
+/// 3. `byeol-judge-jev` on PATH
+/// 4. `byeol-judge-local` on PATH
+///
+/// `--judge` alone asks for this default chain. Without `--judge` (and without
+/// `--judge-cmd`) no judge runs and `recommend` stays lexical and offline.
+fn judge_from(args: &[String]) -> Result<Option<judge::JudgeConfig>, String> {
+    let explicit = value_of(args, "--judge-cmd").map(str::to_string);
+    let requested = explicit.is_some() || args.iter().any(|a| a == "--judge");
+    if !requested {
+        return Ok(None);
+    }
+    let command = match explicit {
+        Some(c) => c,
+        None => {
+            let env = std::env::var("BYEOL_JUDGE_CMD").ok().filter(|v| !v.trim().is_empty());
+            env.or_else(|| on_path("byeol-judge-jev"))
+                .or_else(|| on_path("byeol-judge-local"))
+                .ok_or(
+                    "no judge configured: pass --judge-cmd, set BYEOL_JUDGE_CMD, \
+or install byeol-judge-jev / byeol-judge-local on PATH (scripts/install-judge-wrappers.sh)",
+                )?
+        }
+    };
+    let topk = match value_of(args, "--judge-topk") {
+        None => 20,
+        Some(v) => v
+            .parse::<usize>()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| format!("invalid --judge-topk \"{v}\" (expected a positive integer)"))?,
+    };
+    let timeout_ms = match value_of(args, "--judge-timeout") {
+        None => 10_000,
+        Some(v) => v
+            .parse::<u64>()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| format!("invalid --judge-timeout \"{v}\" (expected milliseconds)"))?,
+    };
+    Ok(Some(judge::JudgeConfig {
+        command,
+        timeout_ms,
+        topk,
+    }))
+}
+
 fn run_recommend(args: &[String]) -> ExitCode {
-    if let Err(e) = validate_args(args, &["--limit", "--root"], &["--limit", "--root"], true) {
+    if let Err(e) = validate_args(
+        args,
+        &["--limit", "--root", "--judge", "--judge-cmd", "--judge-topk", "--judge-timeout", "--judge-log"],
+        &["--limit", "--root", "--judge-cmd", "--judge-topk", "--judge-timeout", "--judge-log"],
+        true,
+    ) {
         eprintln!("byeol recommend: {e}");
         return ExitCode::from(2);
     }
@@ -269,7 +339,24 @@ fn run_recommend(args: &[String]) -> ExitCode {
         }
     };
     let roots = roots_from(args);
-    let query = positional_query(args, &["--limit", "--root"]);
+    let judge_cfg = match judge_from(args) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("byeol recommend: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let query = positional_query(
+        args,
+        &[
+            "--limit",
+            "--root",
+            "--judge-cmd",
+            "--judge-topk",
+            "--judge-timeout",
+            "--judge-log",
+        ],
+    );
     if query.is_empty() {
         eprintln!("byeol recommend: missing query, e.g. byeol recommend \"review jwt\"");
         return ExitCode::from(2);
@@ -280,9 +367,23 @@ fn run_recommend(args: &[String]) -> ExitCode {
     }
 
     let started = std::time::Instant::now();
-    let rec = recommend::recommend(&query, limit, &roots);
+    let rec = recommend::recommend(&query, limit, &roots, judge_cfg.as_ref());
     let mut payload = recommend::to_json(&rec);
     payload["took_ms"] = json!(started.elapsed().as_millis() as u64);
+    if let Some(path) = value_of(args, "--judge-log") {
+        let line = json!({
+            "ts": now_secs(),
+            "query": query,
+            "retrieval": {"method": "bm25", "candidates": rec.pool},
+            "judge": payload.get("judge").cloned().unwrap_or(json!(null)),
+            "final_ranking": rec.recommended.iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
+            "took_ms": started.elapsed().as_millis() as u64,
+        });
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "{line}");
+        }
+    }
     println!("{}", serde_json::to_string_pretty(&payload).unwrap());
     ExitCode::SUCCESS
 }

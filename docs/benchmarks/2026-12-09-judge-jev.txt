@@ -1,0 +1,19 @@
+
+## real-en-40 (broad)  (n=40)
+BM25 p@1         75.0%
+Judge p@1        85.0%
+Coverage@5       97.5%
+Judge latency   median 953ms  p95 1090ms
+Fallback rate     0.0%
+Redundancy@5    0.085 (avg desc Jaccard)
+
+## blind-16 (strict)  (n=16)
+BM25 p@1         81.2%
+Judge p@1        87.5%
+Coverage@5       93.8%
+Judge latency   median 1007ms  p95 1088ms
+Fallback rate     0.0%
+Redundancy@5    0.105 (avg desc Jaccard)
+
+replay log lines 56, none/candidate contradictions 13
+EXIT=0

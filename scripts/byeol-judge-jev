@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""byeol judge wrapper backed by OpenCode Console decision models (Jev).
+
+Same wire contract as byeol-judge-local:
+
+    in  {"query": "...", "candidates": [{"id": "...", "description": "..."}]}
+    out {"results": [{"id": "...", "capable": true, "relevance": 0.83}], "none": 0.05}
+
+The API key is read from OPENCODE_API_KEY, or from the macOS keychain entry
+that OpenCode itself uses.
+
+Environment:
+    BYEOL_JEV_MODEL   default jev-1.13-free
+    BYEOL_JEV_MIN     capability threshold on P(true), default 0.5
+"""
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+URL = "https://opencode.ai/inference/systemone/v1/systemone"
+MODEL = os.environ.get("BYEOL_JEV_MODEL", "jev-1.13-free")
+MIN = float(os.environ.get("BYEOL_JEV_MIN", "0.5"))
+
+
+def fail(msg):
+    print(f"byeol-judge-jev: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def api_key():
+    key = os.environ.get("OPENCODE_API_KEY", "").strip()
+    if key:
+        return key
+    # macOS: the same internet-password item OpenCode signs in with.
+    for args in (
+        ["-s", "https://opencode.ai/zen", "-a", "Bearer"],
+        ["-s", "opencode.ai/zen", "-a", "Bearer"],
+    ):
+        out = subprocess.run(
+            ["security", "find-internet-password", *args, "-w"],
+            capture_output=True, text=True,
+        )
+        if out.returncode == 0 and out.stdout.strip():
+            return out.stdout.strip()
+    fail("no key: set OPENCODE_API_KEY or sign in with OpenCode")
+    return ""
+
+
+def main():
+    try:
+        payload = json.load(sys.stdin)
+    except json.JSONDecodeError as e:
+        fail(f"invalid stdin JSON: {e}")
+
+    query = payload.get("query") or ""
+    candidates = [c for c in (payload.get("candidates") or []) if c.get("id") or c.get("name")]
+    if not candidates:
+        fail("no candidates")
+
+    questions = {}
+    for i, c in enumerate(candidates):
+        cid = c.get("id") or c.get("name")
+        desc = (c.get("description") or "").strip()[:400]
+        questions[f"c{i}"] = {
+            "type": "noul",
+            "instructions": f"Can this skill perform the task? Skill {cid}: {desc}",
+        }
+    questions["any"] = {
+        "type": "noul",
+        "instructions": "Can any of the listed skills perform the task?",
+    }
+
+    body = json.dumps({"model": MODEL, "state": f"Task: {query}", "questions": questions}).encode()
+    req = urllib.request.Request(URL, data=body, headers={
+        "Authorization": f"Bearer {api_key()}",
+        "content-type": "application/json",
+        # Cloudflare returns 403/1010 for the default urllib agent.
+        "User-Agent": "opencode/2.4.5",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        fail(f"HTTP {e.code}: {e.read()[:200]!r}")
+    except Exception as e:  # noqa: BLE001
+        fail(f"request failed: {e}")
+
+    answers = data.get("answers") or {}
+    results = []
+    for i, c in enumerate(candidates):
+        cid = c.get("id") or c.get("name")
+        prob = float((answers.get(f"c{i}") or {}).get("noul", 0.0))
+        results.append({"id": cid, "capable": prob >= MIN, "relevance": round(prob, 4)})
+    any_prob = float((answers.get("any") or {}).get("noul", 1.0))
+    json.dump({"results": results, "none": round(1.0 - any_prob, 4)}, sys.stdout)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()
