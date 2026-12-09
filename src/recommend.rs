@@ -288,6 +288,34 @@ mod tests {
     }
 
     #[test]
+    fn judge_contradiction_is_reported_through_the_recommendation() {
+        let root = temp_root(&[("alpha", "alpha", "Review widgets for defects.")]);
+        let dir = std::env::temp_dir().join(format!("byeol-contra-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("judge.sh");
+        // The judge says the candidate is capable and also that nothing fits.
+        std::fs::write(
+            &script,
+            "#!/bin/sh\ncat >/dev/null\nprintf '{\"results\":[{\"id\":\"alpha\",\"capable\":true,\"relevance\":0.9}],\"none\":0.8}'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        let cfg = JudgeConfig {
+            command: script.display().to_string(),
+            timeout_ms: 5000,
+            topk: 10,
+        };
+        let rec = recommend("review widgets", 5, &[root], Some(&cfg));
+        let report = rec.judge.clone().expect("judge report");
+        assert!(report.contradiction, "contradiction must be surfaced");
+        let derived = report.none_from_candidates.expect("derived none");
+        assert!((derived - 0.1).abs() < 1e-9, "derived={derived}");
+        let json = to_json(&rec);
+        assert_eq!(json["judge"]["contradiction"], serde_json::json!(true));
+    }
+
+    #[test]
     fn judge_can_promote_a_candidate_the_thresholds_rejected() {
         let root = temp_root(&[
             ("weak-match", "weak match", "Widgets."),
