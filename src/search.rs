@@ -81,6 +81,11 @@ fn is_hangul(c: char) -> bool {
     )
 }
 
+/// True when the text contains any Hangul character.
+pub fn contains_hangul(s: &str) -> bool {
+    s.chars().any(is_hangul)
+}
+
 fn is_vowel(c: char) -> bool {
     matches!(c, 'a' | 'e' | 'i' | 'o' | 'u' | 'y')
 }
@@ -1376,6 +1381,12 @@ mod tests {
         let rows = vec![skill_row("debugging", "debugging", "Debug failing tests.")];
         let hits = bm25_rank("디버깅", &rows);
         assert!(hits.is_empty(), "hits={hits:?}");
+    }
+
+    #[test]
+    fn contains_hangul_detects_korean_only() {
+        assert!(contains_hangul("다크모드 색이 이상해요"));
+        assert!(!contains_hangul("dark mode colors"));
     }
 
     #[test]

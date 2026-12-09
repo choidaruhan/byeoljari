@@ -14,7 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 
-use search::{default_roots, search};
+use search::{contains_hangul, default_roots, search};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -936,6 +936,8 @@ struct Miss {
     kind: &'static str,
     top1: Option<String>,
     top1_score: Option<f64>,
+    /// Written before `event_id`/`command` existed.
+    legacy: bool,
 }
 
 /// Below this top score a result is kept but not trusted.
@@ -943,7 +945,7 @@ const LOW_SCORE: f64 = 5.0;
 
 fn classify_misses(rows: &[serde_json::Value]) -> Vec<Miss> {
     type MissKey = (String, &'static str);
-    type MissAcc = (usize, Option<String>, Option<f64>);
+    type MissAcc = (usize, Option<String>, Option<f64>, bool);
     let mut by_key: HashMap<MissKey, MissAcc> = HashMap::new();
     for row in rows {
         let Some(query) = row.get("query").and_then(serde_json::Value::as_str) else {
@@ -953,28 +955,36 @@ fn classify_misses(rows: &[serde_json::Value]) -> Vec<Miss> {
         // Rows written before `results` existed still load; fall back to top1.
         let results = row.get("results").and_then(serde_json::Value::as_u64);
         let score = row.get("top1_score").and_then(serde_json::Value::as_f64);
-        let kind = if results == Some(0) || top1.is_none() {
+        // Korean rows are historical: the catalog is English, so they cannot
+        // measure search quality. Kind takes precedence over zero/low.
+        let kind = if contains_hangul(query) {
+            "non-english"
+        } else if results == Some(0) || top1.is_none() {
             "zero-result"
         } else if score.map(|s| s < LOW_SCORE).unwrap_or(false) {
             "low-score"
         } else {
             continue;
         };
+        let legacy = row.get("event_id").is_none() || row.get("command").is_none();
         let entry = by_key
             .entry((query.to_string(), kind))
-            .or_insert((0, None, None));
+            .or_insert((0, None, None, legacy));
         entry.0 += 1;
         entry.1 = top1;
         entry.2 = score;
+        // Latest row wins, matching the log's append-only latest-wins rule.
+        entry.3 = legacy;
     }
     let mut out: Vec<Miss> = by_key
         .into_iter()
-        .map(|((query, kind), (count, top1, top1_score))| Miss {
+        .map(|((query, kind), (count, top1, top1_score, legacy))| Miss {
             query,
             count,
             kind,
             top1,
             top1_score,
+            legacy,
         })
         .collect();
     out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.query.cmp(&b.query)));
@@ -982,10 +992,11 @@ fn classify_misses(rows: &[serde_json::Value]) -> Vec<Miss> {
 }
 
 fn run_misses(args: &[String]) -> ExitCode {
-    if let Err(e) = validate_args(args, &["--json", "--limit"], &["--limit"], false) {
+    if let Err(e) = validate_args(args, &["--json", "--limit", "--all"], &["--limit"], false) {
         eprintln!("byeol misses: {e}");
         return ExitCode::from(2);
     }
+    let all = args.iter().any(|a| a == "--all");
     let limit = match value_of(args, "--limit") {
         None => 20,
         Some(v) => match v.parse::<usize>() {
@@ -997,7 +1008,12 @@ fn run_misses(args: &[String]) -> ExitCode {
         },
     };
     let rows = read_jsonl(&data_dir().join("queries.jsonl"));
-    let misses = classify_misses(&rows);
+    let classified = classify_misses(&rows);
+    let hidden_non_english = classified.iter().filter(|m| m.kind == "non-english").count();
+    let misses: Vec<&Miss> = classified
+        .iter()
+        .filter(|m| all || m.kind != "non-english")
+        .collect();
 
     if args.iter().any(|a| a == "--json") {
         let payload = json!({
@@ -1008,6 +1024,7 @@ fn run_misses(args: &[String]) -> ExitCode {
                 "count": m.count,
                 "top1": m.top1,
                 "top1_score": m.top1_score,
+                "legacy": m.legacy,
             })).collect::<Vec<_>>(),
         });
         println!("{}", serde_json::to_string_pretty(&payload).unwrap());
@@ -1019,17 +1036,29 @@ fn run_misses(args: &[String]) -> ExitCode {
     println!("runs: {}", rows.len());
     println!("zero-result: {zero}");
     println!("low-score (top1 < {LOW_SCORE}): {low}");
+    if all {
+        let non_english = misses.iter().filter(|m| m.kind == "non-english").count();
+        println!("non-english: {non_english}");
+    } else if hidden_non_english > 0 {
+        println!("non-english: {hidden_non_english} hidden (use --all)");
+    }
     if misses.is_empty() {
         return ExitCode::SUCCESS;
     }
     println!();
     for m in misses.iter().take(limit) {
-        match (m.kind, &m.top1, m.top1_score) {
-            ("zero-result", _, _) => println!("  [zero]  {}  (x{})", m.query, m.count),
+        let line = match (m.kind, &m.top1, m.top1_score) {
+            ("zero-result", _, _) => format!("  [zero]  {}  (x{})", m.query, m.count),
+            ("non-english", _, _) => format!("  [non-en] {}  (x{})", m.query, m.count),
             (_, Some(id), Some(score)) => {
-                println!("  [low]   {}  (x{})  top1={id} {score}", m.query, m.count)
+                format!("  [low]   {}  (x{})  top1={id} {score}", m.query, m.count)
             }
-            _ => println!("  [low]   {}  (x{})", m.query, m.count),
+            _ => format!("  [low]   {}  (x{})", m.query, m.count),
+        };
+        if m.legacy {
+            println!("{line}  (legacy)");
+        } else {
+            println!("{line}");
         }
     }
     ExitCode::SUCCESS
@@ -1304,6 +1333,21 @@ mod tests {
         assert!(misses.iter().any(|m| m.query == "nothing" && m.kind == "zero-result"));
         assert!(misses.iter().any(|m| m.query == "weak" && m.kind == "low-score"));
         assert!(!misses.iter().any(|m| m.query == "fine"));
+    }
+
+    #[test]
+    fn classify_misses_separates_non_english_and_legacy() {
+        let rows = vec![
+            json!({"query":"다크모드 색이 이상해요","results":0,"top1":null}),
+            json!({"query":"x","results":0,"top1":null}),
+            json!({"query":"x","results":0,"top1":null,"event_id":"q-1-2","command":"find"}),
+        ];
+        let misses = classify_misses(&rows);
+        assert!(misses.iter().any(|m| m.query == "다크모드 색이 이상해요" && m.kind == "non-english"));
+        let x_legacy = misses.iter().find(|m| m.query == "x").unwrap();
+        assert_eq!(x_legacy.kind, "zero-result");
+        // 마지막 `x` 행이 id를 가지므로 합쳐진 항목은 legacy가 아니다.
+        assert!(!x_legacy.legacy);
     }
 
     #[test]
