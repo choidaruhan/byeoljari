@@ -35,6 +35,7 @@ fn main() -> ExitCode {
         "status" => run_status(rest),
         "eval" => run_eval(rest),
         "stats" => run_stats(rest),
+        "misses" => run_misses(rest),
         other => {
             eprintln!("byeol: unknown command \"{other}\". Run \"byeol help\".");
             ExitCode::from(2)
@@ -63,6 +64,7 @@ usage:
   byeol status [--root <path>]...
   byeol eval [--verbose] [--json] [--set <name>] [--root <path>]...
   byeol stats [--json]
+  byeol misses [--json] [--limit 20]
   byeol version
 
 library:
@@ -370,19 +372,32 @@ fn run_recommend(args: &[String]) -> ExitCode {
     let rec = recommend::recommend(&query, limit, &roots, judge_cfg.as_ref());
     let mut payload = recommend::to_json(&rec);
     payload["took_ms"] = json!(started.elapsed().as_millis() as u64);
-    if let Some(path) = value_of(args, "--judge-log") {
+    if let Some(path) = judge_log_path(args) {
+        let report = rec.judge.as_ref();
+        let top = rec.recommended.first();
         let line = json!({
             "ts": now_secs(),
             "query": query,
+            "applied": report.map(|r| r.applied).unwrap_or(false),
+            "fallback": report.map(|r| !r.applied).unwrap_or(true),
+            "contradiction": report.map(|r| r.contradiction).unwrap_or(false),
+            "none": report.and_then(|r| r.none),
+            "none_from_candidates": report.and_then(|r| r.none_from_candidates),
+            "candidate_count": rec.pool.len(),
+            "latency_ms": started.elapsed().as_millis() as u64,
+            "top_result": top.map(|c| c.id.clone()),
+            "top_relevance": report.and_then(|r| {
+                r.verdicts
+                    .iter()
+                    .find(|v| Some(&v["id"].as_str().unwrap_or("").to_string()) == top.map(|c| &c.id))
+                    .and_then(|v| v.get("relevance"))
+                    .and_then(|v| v.as_f64())
+            }),
+            "error": report.and_then(|r| r.error.clone()),
             "retrieval": {"method": "bm25", "candidates": rec.pool},
-            "judge": payload.get("judge").cloned().unwrap_or(json!(null)),
             "final_ranking": rec.recommended.iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
-            "took_ms": started.elapsed().as_millis() as u64,
         });
-        use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            let _ = writeln!(f, "{line}");
-        }
+        log_judge(&path, &line);
     }
     println!("{}", serde_json::to_string_pretty(&payload).unwrap());
     ExitCode::SUCCESS
@@ -655,6 +670,32 @@ fn run_eval(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Where judge events go: `--judge-log`, else the default file, else nowhere.
+fn judge_log_path(args: &[String]) -> Option<PathBuf> {
+    if std::env::var("BYEOLJARI_NO_LOG").is_ok() {
+        return None;
+    }
+    match value_of(args, "--judge-log") {
+        Some(p) => Some(PathBuf::from(p)),
+        None => Some(data_dir().join("judge.jsonl")),
+    }
+}
+
+fn log_judge(path: &Path, entry: &serde_json::Value) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    // Logging must never break a recommendation.
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        use std::io::Write;
+        let _ = writeln!(file, "{entry}");
+    }
+}
+
 fn data_dir() -> PathBuf {
     if let Ok(x) = std::env::var("XDG_DATA_HOME")
         && !x.is_empty()
@@ -812,6 +853,159 @@ fn summarize(rows: &[serde_json::Value]) -> StatsSummary {
     }
 }
 
+#[derive(Debug, PartialEq)]
+struct JudgeSummary {
+    total: usize,
+    applied: usize,
+    fallback: usize,
+    contradiction: usize,
+    latencies: Vec<u64>,
+}
+
+impl JudgeSummary {
+    fn median_latency(&self) -> Option<u64> {
+        if self.latencies.is_empty() {
+            return None;
+        }
+        let mut v = self.latencies.clone();
+        v.sort_unstable();
+        Some(v[v.len() / 2])
+    }
+}
+
+fn summarize_judge(rows: &[serde_json::Value]) -> JudgeSummary {
+    let mut s = JudgeSummary {
+        total: rows.len(),
+        applied: 0,
+        fallback: 0,
+        contradiction: 0,
+        latencies: Vec::new(),
+    };
+    for row in rows {
+        let applied = row.get("applied").and_then(serde_json::Value::as_bool).unwrap_or(false);
+        if applied {
+            s.applied += 1;
+        } else {
+            s.fallback += 1;
+        }
+        // A contradiction only counts where the judge actually produced verdicts.
+        if applied && row.get("contradiction").and_then(serde_json::Value::as_bool) == Some(true) {
+            s.contradiction += 1;
+        }
+        if let Some(ms) = row.get("latency_ms").and_then(serde_json::Value::as_u64) {
+            s.latencies.push(ms);
+        }
+    }
+    s
+}
+
+/// One miss: a query that returned nothing, or returned only weak matches.
+#[derive(Debug, PartialEq)]
+struct Miss {
+    query: String,
+    count: usize,
+    kind: &'static str,
+    top1: Option<String>,
+    top1_score: Option<f64>,
+}
+
+/// Below this top score a result is kept but not trusted.
+const LOW_SCORE: f64 = 5.0;
+
+fn classify_misses(rows: &[serde_json::Value]) -> Vec<Miss> {
+    type MissKey = (String, &'static str);
+    type MissAcc = (usize, Option<String>, Option<f64>);
+    let mut by_key: HashMap<MissKey, MissAcc> = HashMap::new();
+    for row in rows {
+        let Some(query) = row.get("query").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let top1 = row.get("top1").and_then(serde_json::Value::as_str).map(str::to_string);
+        // Rows written before `results` existed still load; fall back to top1.
+        let results = row.get("results").and_then(serde_json::Value::as_u64);
+        let score = row.get("top1_score").and_then(serde_json::Value::as_f64);
+        let kind = if results == Some(0) || top1.is_none() {
+            "zero-result"
+        } else if score.map(|s| s < LOW_SCORE).unwrap_or(false) {
+            "low-score"
+        } else {
+            continue;
+        };
+        let entry = by_key
+            .entry((query.to_string(), kind))
+            .or_insert((0, None, None));
+        entry.0 += 1;
+        entry.1 = top1;
+        entry.2 = score;
+    }
+    let mut out: Vec<Miss> = by_key
+        .into_iter()
+        .map(|((query, kind), (count, top1, top1_score))| Miss {
+            query,
+            count,
+            kind,
+            top1,
+            top1_score,
+        })
+        .collect();
+    out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.query.cmp(&b.query)));
+    out
+}
+
+fn run_misses(args: &[String]) -> ExitCode {
+    if let Err(e) = validate_args(args, &["--json", "--limit"], &["--limit"], false) {
+        eprintln!("byeol misses: {e}");
+        return ExitCode::from(2);
+    }
+    let limit = match value_of(args, "--limit") {
+        None => 20,
+        Some(v) => match v.parse::<usize>() {
+            Ok(n) if n > 0 => n,
+            _ => {
+                eprintln!("byeol misses: invalid --limit \"{v}\"");
+                return ExitCode::from(2);
+            }
+        },
+    };
+    let rows = read_jsonl(&data_dir().join("queries.jsonl"));
+    let misses = classify_misses(&rows);
+
+    if args.iter().any(|a| a == "--json") {
+        let payload = json!({
+            "runs": rows.len(),
+            "misses": misses.iter().take(limit).map(|m| json!({
+                "query": m.query,
+                "kind": m.kind,
+                "count": m.count,
+                "top1": m.top1,
+                "top1_score": m.top1_score,
+            })).collect::<Vec<_>>(),
+        });
+        println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+        return ExitCode::SUCCESS;
+    }
+
+    let zero = misses.iter().filter(|m| m.kind == "zero-result").count();
+    let low = misses.iter().filter(|m| m.kind == "low-score").count();
+    println!("runs: {}", rows.len());
+    println!("zero-result: {zero}");
+    println!("low-score (top1 < {LOW_SCORE}): {low}");
+    if misses.is_empty() {
+        return ExitCode::SUCCESS;
+    }
+    println!();
+    for m in misses.iter().take(limit) {
+        match (m.kind, &m.top1, m.top1_score) {
+            ("zero-result", _, _) => println!("  [zero]  {}  (x{})", m.query, m.count),
+            (_, Some(id), Some(score)) => {
+                println!("  [low]   {}  (x{})  top1={id} {score}", m.query, m.count)
+            }
+            _ => println!("  [low]   {}  (x{})", m.query, m.count),
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 fn run_stats(args: &[String]) -> ExitCode {
     if let Err(e) = validate_args(args, &["--json"], &[], false) {
         eprintln!("byeol stats: {e}");
@@ -863,6 +1057,29 @@ fn run_stats(args: &[String]) -> ExitCode {
         zero_rate
     );
     println!("loads: {}", loads.total);
+
+    let judge = summarize_judge(&read_jsonl(&data_dir().join("judge.jsonl")));
+    if judge.total > 0 {
+        let pct = |n: usize, d: usize| if d == 0 { 0.0 } else { 100.0 * n as f64 / d as f64 };
+        println!();
+        println!("judge:");
+        println!("  total:         {}", judge.total);
+        println!("  applied:       {} ({:.1}%)", judge.applied, pct(judge.applied, judge.total));
+        println!(
+            "  fallback:      {} ({:.1}% of runs)",
+            judge.fallback,
+            pct(judge.fallback, judge.total)
+        );
+        println!(
+            "  contradiction: {} ({:.1}% of applied)",
+            judge.contradiction,
+            pct(judge.contradiction, judge.applied)
+        );
+        match judge.median_latency() {
+            Some(ms) => println!("  median latency: {ms}ms"),
+            None => println!("  median latency: n/a"),
+        }
+    }
     if rows.is_empty() {
         return ExitCode::SUCCESS;
     }
@@ -1016,6 +1233,42 @@ mod tests {
         assert_eq!(entry["top5"], json!(["alpha", "beta"]));
         assert_eq!(entry["top1_score"].as_f64(), Some(12.35));
         assert_eq!(entry["scores"], json!([12.35, 6.79]));
+    }
+
+    #[test]
+    fn summarize_judge_uses_the_right_denominators() {
+        let rows = vec![
+            json!({"applied": true, "contradiction": true, "latency_ms": 900}),
+            json!({"applied": true, "contradiction": false, "latency_ms": 950}),
+            json!({"applied": false, "latency_ms": 12}),
+        ];
+        let s = summarize_judge(&rows);
+        assert_eq!(s.total, 3);
+        assert_eq!(s.applied, 2);
+        assert_eq!(s.fallback, 1);
+        assert_eq!(s.contradiction, 1, "only applied runs can contradict");
+        assert_eq!(s.median_latency(), Some(900));
+    }
+
+    #[test]
+    fn classify_misses_splits_zero_and_low_score() {
+        let rows = vec![
+            json!({"query": "nothing", "results": 0, "top1": null}),
+            json!({"query": "weak", "results": 3, "top1": "a", "top1_score": 2.5}),
+            json!({"query": "fine", "results": 3, "top1": "b", "top1_score": 20.0}),
+        ];
+        let misses = classify_misses(&rows);
+        assert_eq!(misses.len(), 2);
+        assert!(misses.iter().any(|m| m.query == "nothing" && m.kind == "zero-result"));
+        assert!(misses.iter().any(|m| m.query == "weak" && m.kind == "low-score"));
+        assert!(!misses.iter().any(|m| m.query == "fine"));
+    }
+
+    #[test]
+    fn classify_misses_keeps_old_rows_without_results_field() {
+        // Pre-0.4 lines have no `results`; a top1 means it was not a miss.
+        let rows = vec![json!({"query": "old", "top1": "a", "top1_score": 20.0})];
+        assert!(classify_misses(&rows).is_empty());
     }
 
     #[test]

@@ -4,6 +4,34 @@ All notable changes to this project. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project uses `0.x`
 versions until the CLI stabilizes.
 
+## [0.6.0] - 2026-12-09
+
+No search change. This release makes the engine observable, so the next
+decision can be made from real traffic instead of synthetic sets.
+
+### Added
+
+- `byeol misses [--json] [--limit N]`: queries that returned nothing
+  (`zero-result`) or only weak matches (`low-score`, top1 below 5), deduplicated
+  with counts and ready for labelling.
+- Judge events are logged by default to `$XDG_DATA_HOME/byeoljari/judge.jsonl`
+  when a judge runs. `--judge-log <path>` still overrides the file and
+  `BYEOLJARI_NO_LOG=1` disables it. A failed write never fails the command.
+- `stats` reports a judge section: total runs, applied, fallback, contradiction
+  and median latency.
+
+### Changed
+
+- Judge log lines carry `applied`, `fallback`, `contradiction`, `none`,
+  `none_from_candidates`, `candidate_count`, `latency_ms`, `top_result` and
+  `top_relevance`, alongside the retrieval pool and final ranking.
+
+### Fixed
+
+- `misses` treats log lines written before the `results` field existed as
+  non-misses when they have a `top1`; they were previously counted as
+  zero-result.
+
 ## [0.5.0] - 2026-12-09
 
 BM25 stays the default path. A judge is an optional second stage you turn on.

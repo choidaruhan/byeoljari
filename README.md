@@ -242,6 +242,58 @@ The label is a **soft prior** (weight 0.6): a specific keyword in the task can
 still outrank it. On the same 20 cases: plain queries 70% recall@5, labelled
 queries 90%, and end-to-end 85%.
 
+## Watching quality
+
+```bash
+byeol stats     # retrieval counts + judge health
+byeol misses    # queries that found nothing, or only weak matches
+```
+
+`stats` splits the two pipelines so the denominators stay honest:
+
+```
+log: ~/.local/share/byeoljari/queries.jsonl (902 queries, 137 unique, 1.2% no match)
+loads: 3
+
+judge:
+  total:         120
+  applied:       112 (93.3%)
+  fallback:      8 (6.7% of runs)
+  contradiction: 12 (10.7% of applied)
+  median latency: 953ms
+```
+
+`fallback` is a share of **judge runs**, `contradiction` a share of **applied**
+runs, and a run that predates logging is not counted as a failure.
+
+`misses` separates the two kinds of bad result, because they need different
+fixes: nothing matched at all, or something matched weakly (`top1 < 5`).
+
+```
+runs: 902
+zero-result: 10
+low-score (top1 < 5): 2
+
+  [low]   review jwt  (x2)  top1=code-review 4.6
+  [zero]  PPT  (x1)
+```
+
+`byeol misses --json` emits the same list for labelling. Labelled misses belong
+in `labels.jsonl` next to the raw logs; a `byeol label` command is not
+implemented yet.
+
+### Log files
+
+| file | written by | contents |
+|---|---|---|
+| `queries.jsonl` | `find` | query, result count, top1, scores |
+| `judge.jsonl` | `recommend --judge` | applied, fallback, contradiction, none, latency, ranking |
+| `labels.jsonl` | (not yet) | human-verified answers for misses |
+
+Statistics are computed from these files, so a changed metric can be recomputed
+over old data. `BYEOLJARI_NO_LOG=1` disables all of them, and `--judge-log <path>`
+overrides the judge file.
+
 ## Logging
 
 `byeol find` appends one JSON line per query to
