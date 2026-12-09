@@ -4,6 +4,24 @@ All notable changes to this project. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project uses `0.x`
 versions until the CLI stabilizes.
 
+## [0.6.1] - 2026-12-09
+
+Two correctness fixes. No search or judging change.
+
+### Fixed
+
+- `recommend` now writes to `queries.jsonl`. Only `find` did, so `stats` and
+  `misses` were blind to the command that actually runs the judge.
+- `scripts/byeol-judge-jev` defaults to the Go endpoint
+  (`/inference/go/systemone/v1/systemone`) and `jev-1.14`, which is the model Go
+  includes. The plain endpoint and `jev-1.13-free` remain available through
+  `BYEOL_JEV_URL` and `BYEOL_JEV_MODEL`.
+
+### Added
+
+- Log lines carry a `command` field (`find` or `recommend`). Older lines without
+  it still load and are counted as `find` traffic.
+
 ## [0.6.0] - 2026-12-09
 
 No search change. This release makes the engine observable, so the next

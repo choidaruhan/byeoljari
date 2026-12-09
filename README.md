@@ -145,7 +145,7 @@ path.
 
 | wrapper | needs | latency (20 candidates) | offline |
 |---|---|---:|---|
-| `byeol-judge-jev` | OpenCode Console key | ~950ms | no |
+| `byeol-judge-jev` | OpenCode Console key (Go path) | ~950ms | no |
 | `byeol-judge-local` | `strands-decider` server, 4.5GB model | ~5s | **yes** |
 
 The local wrapper talks to a running server, because loading the model per query
@@ -156,8 +156,11 @@ strands-decider serve StrandsAgents/strands-decider-2B-qwen3.5-v1-2610 \
     --device mps --port 8765
 ```
 
-Jev reads `OPENCODE_API_KEY`, or the macOS keychain item that OpenCode uses.
-Jev's free tier is temporary; at the time of writing the paid price was $0.042
+Jev reads `OPENCODE_API_KEY`, or the macOS keychain item that OpenCode uses, and
+calls the **Go** endpoint (`/inference/go/systemone/v1/systemone`) with
+`jev-1.14`. The free `jev-1.13-free` model is not part of Go; to use it, point
+`BYEOL_JEV_URL` at `/inference/systemone/v1/systemone` and set
+`BYEOL_JEV_MODEL=jev-1.13-free`. At the time of writing `jev-1.14` cost $0.042
 per 1M input tokens, roughly $0.0001 per query at 20 candidates.
 
 ### Judge I/O
@@ -278,6 +281,9 @@ low-score (top1 < 5): 2
   [zero]  PPT  (x1)
 ```
 
+Both `find` and `recommend` write `queries.jsonl`, with a `command` field so the
+two paths can be measured separately.
+
 `byeol misses --json` emits the same list for labelling. Labelled misses belong
 in `labels.jsonl` next to the raw logs; a `byeol label` command is not
 implemented yet.
@@ -286,7 +292,7 @@ implemented yet.
 
 | file | written by | contents |
 |---|---|---|
-| `queries.jsonl` | `find` | query, result count, top1, scores |
+| `queries.jsonl` | `find`, `recommend` | command, query, result count, top1, scores |
 | `judge.jsonl` | `recommend --judge` | applied, fallback, contradiction, none, latency, ranking |
 | `labels.jsonl` | (not yet) | human-verified answers for misses |
 

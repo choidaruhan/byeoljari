@@ -10,8 +10,9 @@ The API key is read from OPENCODE_API_KEY, or from the macOS keychain entry
 that OpenCode itself uses.
 
 Environment:
-    BYEOL_JEV_MODEL   default jev-1.13-free
+    BYEOL_JEV_MODEL   default jev-1.14 (the Go path does not carry the free model)
     BYEOL_JEV_MIN     capability threshold on P(true), default 0.5
+    BYEOL_JEV_URL     override the endpoint (default: the Go path)
 """
 import json
 import os
@@ -20,8 +21,11 @@ import sys
 import urllib.error
 import urllib.request
 
-URL = "https://opencode.ai/inference/systemone/v1/systemone"
-MODEL = os.environ.get("BYEOL_JEV_MODEL", "jev-1.13-free")
+# Go subscriptions are billed and entitled on the /go/ path; the plain path
+# bills the Console balance instead.
+DEFAULT_URL = "https://opencode.ai/inference/go/systemone/v1/systemone"
+URL = os.environ.get("BYEOL_JEV_URL", DEFAULT_URL)
+MODEL = os.environ.get("BYEOL_JEV_MODEL", "jev-1.14")
 MIN = float(os.environ.get("BYEOL_JEV_MIN", "0.5"))
 
 

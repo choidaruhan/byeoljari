@@ -372,6 +372,12 @@ fn run_recommend(args: &[String]) -> ExitCode {
     let rec = recommend::recommend(&query, limit, &roots, judge_cfg.as_ref());
     let mut payload = recommend::to_json(&rec);
     payload["took_ms"] = json!(started.elapsed().as_millis() as u64);
+    let pairs: Vec<(String, f64)> = rec
+        .recommended
+        .iter()
+        .map(|c| (c.id.clone(), c.score))
+        .collect();
+    log_pairs(&query, &pairs, "recommend");
     if let Some(path) = judge_log_path(args) {
         let report = rec.judge.as_ref();
         let top = rec.recommended.first();
@@ -708,25 +714,39 @@ fn data_dir() -> PathBuf {
         .join("byeoljari")
 }
 
+fn log_query(query: &str, hits: &[search::Hit]) {
+    let pairs: Vec<(String, f64)> = hits.iter().map(|h| (h.id.clone(), h.score)).collect();
+    log_pairs(query, &pairs, "find");
+}
+
 fn round_score(score: f64) -> f64 {
     (score * 100.0).round() / 100.0
 }
 
-fn log_entry(query: &str, hits: &[search::Hit], ts: u64) -> serde_json::Value {
-    let top5: Vec<&str> = hits.iter().take(5).map(|h| h.id.as_str()).collect();
-    let scores: Vec<f64> = hits.iter().take(5).map(|h| round_score(h.score)).collect();
+/// One log line for either search command. `command` is additive: lines
+/// written before it existed still load, and readers ignore what they do not
+/// know.
+fn log_entry(
+    query: &str,
+    pairs: &[(String, f64)],
+    command: &str,
+    ts: u64,
+) -> serde_json::Value {
+    let top5: Vec<&str> = pairs.iter().take(5).map(|(id, _)| id.as_str()).collect();
+    let scores: Vec<f64> = pairs.iter().take(5).map(|(_, s)| round_score(*s)).collect();
     json!({
         "ts": ts,
+        "command": command,
         "query": query,
-        "results": hits.len(),
-        "top1": hits.first().map(|h| h.id.clone()),
-        "top1_score": hits.first().map(|h| round_score(h.score)),
+        "results": pairs.len(),
+        "top1": pairs.first().map(|(id, _)| id.clone()),
+        "top1_score": pairs.first().map(|(_, s)| round_score(*s)),
         "top5": top5,
         "scores": scores,
     })
 }
 
-fn log_query(query: &str, hits: &[search::Hit]) {
+fn log_pairs(query: &str, pairs: &[(String, f64)], command: &str) {
     if std::env::var("BYEOLJARI_NO_LOG").is_ok() {
         return;
     }
@@ -738,7 +758,7 @@ fn log_query(query: &str, hits: &[search::Hit]) {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let entry = log_entry(query, hits, ts);
+    let entry = log_entry(query, pairs, command, ts);
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -1209,23 +1229,14 @@ mod tests {
         assert!(eval_text("nope").is_none());
     }
 
-    fn hit(id: &str, score: f64) -> search::Hit {
-        search::Hit {
-            id: id.to_string(),
-            name: id.to_string(),
-            description: String::new(),
-            hidden: false,
-            score,
-            matched: Vec::new(),
-            coverage: 0.0,
-            best_field: search::MatchField::None,
-        }
-    }
 
     #[test]
     fn log_entry_records_results_and_scores() {
-        let hits = vec![hit("alpha", 12.345), hit("beta", 6.789)];
-        let entry = log_entry("query", &hits, 42);
+        let pairs = vec![
+            ("alpha".to_string(), 12.345),
+            ("beta".to_string(), 6.789),
+        ];
+        let entry = log_entry("query", &pairs, "find", 42);
         assert_eq!(entry["ts"], json!(42));
         assert_eq!(entry["query"], json!("query"));
         assert_eq!(entry["results"], json!(2));
@@ -1233,6 +1244,16 @@ mod tests {
         assert_eq!(entry["top5"], json!(["alpha", "beta"]));
         assert_eq!(entry["top1_score"].as_f64(), Some(12.35));
         assert_eq!(entry["scores"], json!([12.35, 6.79]));
+        assert_eq!(entry["command"], json!("find"));
+    }
+
+    #[test]
+    fn log_entry_records_an_empty_result_with_the_command() {
+        let entry = log_entry("nothing", &[], "recommend", 7);
+        assert_eq!(entry["command"], json!("recommend"));
+        assert_eq!(entry["results"], json!(0));
+        assert_eq!(entry["top1"], json!(null));
+        assert_eq!(entry["top5"], json!([]));
     }
 
     #[test]
