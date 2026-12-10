@@ -69,7 +69,7 @@ usage:
   byeol eval [--verbose] [--json] [--set <name>|--file <path>] [--save <path> [--force]] [--root <path>]...
   byeol stats [--json]
   byeol misses [--json] [--limit 20]
-  byeol label --list|--stats|--sample N|--export|--interactive [...]
+  byeol label --list|--stats|--sample N|--export [--include-duplicates]|--interactive [...]
   byeol label <event_id> --verdict <v> [--issue <i>] [--skills a,b] [--note \"...\"] [--scope event|group]
   byeol version
 
@@ -1925,20 +1925,49 @@ fn parse_kind_filter(value: Option<&str>) -> Result<Option<&'static str>, String
     }
 }
 
-/// Normalized queries already covered by any embedded eval set.
+/// Normalized queries from one eval case file; empty when it cannot be parsed.
+fn norms_from_json(text: &str) -> Vec<String> {
+    let Ok(cases) = serde_json::from_str::<Vec<eval::Case>>(text) else {
+        return Vec::new();
+    };
+    cases
+        .iter()
+        .map(|case| label::normalize_query(&case.query))
+        .collect()
+}
+
+/// Normalized queries in the top-level `dir/*.json` case files.
+///
+/// Committed sets live next to the binary (`eval/live-*.json`), so export has to
+/// look at the working tree too; missing files or non-case JSON are ignored.
+fn eval_query_norms_in(dir: &Path) -> HashSet<String> {
+    let mut norms = HashSet::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return norms;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") || !path.is_file() {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        norms.extend(norms_from_json(&text));
+    }
+    norms
+}
+
+/// Normalized queries already covered by embedded sets or `eval/*.json`.
 fn eval_query_norms() -> HashSet<String> {
     let mut norms = HashSet::new();
     for set in EVAL_SETS {
         let Some(text) = eval_text(set) else {
             continue;
         };
-        let Ok(cases) = serde_json::from_str::<Vec<eval::Case>>(text) else {
-            continue;
-        };
-        for case in cases {
-            norms.insert(label::normalize_query(&case.query));
-        }
+        norms.extend(norms_from_json(text));
     }
+    norms.extend(eval_query_norms_in(Path::new("eval")));
     norms
 }
 
@@ -2257,6 +2286,38 @@ mod tests {
             assert!(eval_text(set).is_some(), "missing {set}");
         }
         assert!(eval_text("nope").is_none());
+    }
+
+    #[test]
+    fn norms_from_json_normalizes_and_tolerates_bad_input() {
+        let text = r#"[{"query":"Review  JWT","expect":["a"]},{"query":"New   Query","expect":[]}]"#;
+        assert_eq!(norms_from_json(text), vec!["review jwt", "new query"]);
+        assert!(norms_from_json("not json").is_empty());
+        assert!(norms_from_json(r#"[{"query":"no expect"}]"#).is_empty());
+    }
+
+    #[test]
+    fn eval_query_norms_in_reads_top_level_json_only() {
+        let dir = std::env::temp_dir().join(format!("byeol-norms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("nested")).unwrap();
+        std::fs::write(
+            dir.join("set.json"),
+            r#"[{"query":"Review  JWT","expect":["a"]}]"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("notes.txt"), "Review  JWT").unwrap();
+        std::fs::write(
+            dir.join("nested").join("deep.json"),
+            r#"[{"query":"Nested","expect":[]}]"#,
+        )
+        .unwrap();
+
+        let norms = eval_query_norms_in(&dir);
+        assert!(norms.contains("review jwt"));
+        assert_eq!(norms.len(), 1, "non-JSON and nested files are skipped");
+        assert!(eval_query_norms_in(&dir.join("missing")).is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
 

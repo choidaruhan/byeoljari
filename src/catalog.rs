@@ -1,7 +1,9 @@
 //! Catalog identity: visible skill counts and a stable hash for reports.
 //!
-//! The hash covers only what search sees, so a report can state which catalog it
-//! scored against without recording the whole library.
+//! The hash identifies the **visible** catalog, so a report can state which
+//! catalog it scored against without recording the whole library. Hidden skills
+//! are excluded from the hash even though they still contribute to BM25 corpus
+//! statistics (df/IDF); hidden edits are not covered by this hash.
 
 use crate::search::Skill;
 

@@ -148,7 +148,9 @@ pub fn case_metrics(got: &[String], expected: &[String]) -> (f64, f64) {
     let idcg: f64 = (1..=expected.len().min(5))
         .map(|i| 1.0 / ((i as f64 + 1.0).log2()))
         .sum();
-    let ndcg5 = if idcg > 0.0 { dcg / idcg } else { 0.0 };
+    // `expected` is non-empty, so `idcg > 0`; normalize `-0.0` so reports never
+    // print a negative zero.
+    let ndcg5 = if dcg == 0.0 { 0.0 } else { dcg / idcg };
 
     (mrr, ndcg5)
 }
@@ -364,6 +366,17 @@ mod tests {
     }
 
     #[test]
+    fn ndcg_is_never_negative_zero() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let (_, ndcg) = case_metrics(&v(&["x", "y"]), &v(&["a"]));
+        assert_eq!(ndcg, 0.0);
+        assert!(ndcg.is_sign_positive());
+
+        let (_, ndcg) = case_metrics(&v(&[]), &v(&[]));
+        assert!(ndcg.is_sign_positive());
+    }
+
+    #[test]
     fn dataset_meta_reads_known_and_unknown_sets() {
         let text = r#"{"sets":{"x":{"version":"1","status":"historical","frozen":true}}}"#;
         let x = dataset_meta_from_json(text, "x");
@@ -439,5 +452,20 @@ mod tests {
             assert!(m.version.is_some(), "{set} has no version in the manifest");
             assert!(m.status.is_some(), "{set} has no status in the manifest");
         }
+    }
+
+    #[test]
+    fn embedded_manifest_pins_known_set_statuses() {
+        let historical = dataset_meta("real-en-40");
+        assert_eq!(historical.status.as_deref(), Some("historical"));
+        assert!(historical.frozen);
+
+        let candidate = dataset_meta("live-2026-12-10");
+        assert_eq!(candidate.status.as_deref(), Some("candidate"));
+        assert!(!candidate.frozen);
+
+        let working = dataset_meta("dev-en");
+        assert_eq!(working.status.as_deref(), Some("working"));
+        assert!(!working.frozen);
     }
 }
