@@ -15,11 +15,11 @@ this page is the documentation map.
 
 | Item | State |
 |---|---|
-| `byeol` | v0.7.0, Rust CLI |
+| `byeol` | v0.7.1, Rust CLI |
 | Skill library | 3,132 skills, local-first |
 | Surface | CLI only (no host adapter) |
-| Tests | 121 passing |
-| Real queries | `real-en-40` p@1 72.5%, r@5 97.5% |
+| Tests | 154 passing |
+| Real queries | `real-en-40` p@1 47.5%, r@5 82.5% (3,132 skills); 380-skill historical: 72.5% / 97.5% |
 
 ## Start Here
 

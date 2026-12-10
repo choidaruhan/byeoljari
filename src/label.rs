@@ -1,4 +1,4 @@
-//! Normalization, keys, ids, labels, log storage, and export for search traffic.
+//! Normalization, keys, hashes, ids, labels, log storage, and export for search traffic.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
@@ -19,10 +19,15 @@ pub fn normalize_query(q: &str) -> String {
 
 /// FNV-1a 64-bit hash, stable across releases and platforms.
 pub fn fnv1a64(s: &str) -> u64 {
+    fnv1a64_bytes(s.as_bytes())
+}
+
+/// FNV-1a 64-bit hash over raw bytes.
+pub fn fnv1a64_bytes(bytes: &[u8]) -> u64 {
     const OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
     const PRIME: u64 = 0x0000_0100_0000_01b3;
     let mut hash = OFFSET_BASIS;
-    for byte in s.bytes() {
+    for &byte in bytes {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(PRIME);
     }
@@ -618,6 +623,24 @@ pub fn export_cases(groups: &[Group]) -> (Vec<eval::Case>, Vec<String>) {
     (cases.into_iter().map(|(_, case)| case).collect(), conflicted)
 }
 
+/// Drop exported cases whose normalized query an embedded eval set or a
+/// top-level `eval/*.json` in the current working directory already covers.
+///
+/// Order is preserved and the count of dropped cases is returned so the caller
+/// can tell the user how much of the export was redundant.
+pub fn dedupe_against_eval(
+    cases: Vec<eval::Case>,
+    excluded: &HashSet<String>,
+) -> (Vec<eval::Case>, usize) {
+    let before = cases.len();
+    let kept: Vec<eval::Case> = cases
+        .into_iter()
+        .filter(|case| !excluded.contains(&normalize_query(&case.query)))
+        .collect();
+    let skipped = before - kept.len();
+    (kept, skipped)
+}
+
 /// Which subcommand `byeol label` runs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Mode {
@@ -926,6 +949,19 @@ mod tests {
     }
 
     #[test]
+    fn fnv1a64_bytes_matches_known_vectors() {
+        assert_eq!(fnv1a64_bytes(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a64_bytes(b"a"), 0xaf63_dc4c_8601_ec8c);
+    }
+
+    #[test]
+    fn fnv1a64_bytes_handles_empty_and_boundaries() {
+        assert_ne!(fnv1a64_bytes(b"a\0b"), fnv1a64_bytes(b"a"));
+        assert_ne!(fnv1a64_bytes(b"\x1f"), fnv1a64_bytes(b""));
+        assert_eq!(fnv1a64_bytes(b""), fnv1a64_bytes(&[]));
+    }
+
+    #[test]
     fn query_key_is_prefixed_and_normalized() {
         assert_eq!(
             query_key(Some("find"), "Review  JWT"),
@@ -1123,6 +1159,28 @@ mod tests {
         excluded.insert("review jwt".to_string());
         let kept = retain_not_in(cands, &excluded);
         assert_eq!(kept, vec![("k2".to_string(), "new".to_string())]);
+    }
+
+    #[test]
+    fn dedupe_against_eval_skips_normalized_queries() {
+        let cases = vec![
+            eval::Case {
+                query: "Review  JWT".into(),
+                expected: vec!["a".into()],
+                domain: None,
+            },
+            eval::Case {
+                query: "new query".into(),
+                expected: vec!["b".into()],
+                domain: None,
+            },
+        ];
+        let mut excluded = std::collections::HashSet::new();
+        excluded.insert("review jwt".to_string());
+        let (kept, skipped) = dedupe_against_eval(cases, &excluded);
+        assert_eq!(skipped, 1);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].query, "new query");
     }
 
     #[test]

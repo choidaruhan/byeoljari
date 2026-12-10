@@ -1,5 +1,6 @@
 //! byeoljari - find the right agent skill for the task, and load only that one.
 
+mod catalog;
 mod eval;
 mod judge;
 mod label;
@@ -64,11 +65,11 @@ usage:
   byeol find \"<task>\" [--limit 5] [--json] [--all] [--root <path>]...
   byeol recommend \"<task>\" [--limit 5] [--judge [--judge-cmd <cmd>]] [--judge-topk 20] [--root <path>]...
   byeol load <id> [--json] [--root <path>]...
-  byeol status [--root <path>]...
-  byeol eval [--verbose] [--json] [--set <name>|--file <path>] [--root <path>]...
+  byeol status [--json] [--root <path>]...
+  byeol eval [--verbose] [--json] [--set <name>|--file <path>] [--save <path> [--force]] [--root <path>]...
   byeol stats [--json]
   byeol misses [--json] [--limit 20]
-  byeol label --list|--stats|--sample N|--export|--interactive [...]
+  byeol label --list|--stats|--sample N|--export [--include-duplicates]|--interactive [...]
   byeol label <event_id> --verdict <v> [--issue <i>] [--skills a,b] [--note \"...\"] [--scope event|group]
   byeol version
 
@@ -542,8 +543,31 @@ fn unmanaged_sources(home: &Path, roots: &[PathBuf]) -> Vec<UnmanagedSource> {
     out
 }
 
+fn status_payload(
+    skills: usize,
+    definitions: usize,
+    hidden: usize,
+    visible: usize,
+    hash: &str,
+    roots: &[(String, usize)],
+    duplicates: &[String],
+) -> serde_json::Value {
+    json!({
+        "skills": skills,
+        "definitions": definitions,
+        "hidden": hidden,
+        "visible": visible,
+        "catalog_hash": hash,
+        "roots": roots
+            .iter()
+            .map(|(path, skills)| json!({"path": path, "skills": skills}))
+            .collect::<Vec<_>>(),
+        "duplicates": duplicates,
+    })
+}
+
 fn run_status(args: &[String]) -> ExitCode {
-    if let Err(e) = validate_args(args, &["--root"], &["--root"], false) {
+    if let Err(e) = validate_args(args, &["--json", "--root"], &["--root"], false) {
         eprintln!("byeol status: {e}");
         return ExitCode::from(2);
     }
@@ -553,9 +577,32 @@ fn run_status(args: &[String]) -> ExitCode {
         return ExitCode::from(1);
     }
     let s = visibility::status(&roots);
+    let catalog = catalog::info(&search::load_skills(&roots));
+    if args.iter().any(|a| a == "--json") {
+        let roots: Vec<(String, usize)> = s
+            .roots
+            .iter()
+            .map(|r| (r.path.display().to_string(), r.skills))
+            .collect();
+        let payload = status_payload(
+            s.total,
+            s.definitions,
+            s.self_hidden,
+            s.visible,
+            &catalog.hash,
+            &roots,
+            &s.duplicates,
+        );
+        println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+        return ExitCode::SUCCESS;
+    }
     println!("skills: {} effective ({} definitions)", s.total, s.definitions);
     println!("hidden by the skill itself: {}", s.self_hidden);
     println!("visible now: {}", s.visible);
+    println!(
+        "catalog: {} visible, hash {}",
+        catalog.skill_count, catalog.hash
+    );
     println!("roots:");
     for r in &s.roots {
         println!("  {:<4} {}", r.skills, r.path.display());
@@ -619,6 +666,47 @@ fn eval_source_conflict(args: &[String]) -> bool {
     value_of(args, "--set").is_some() && value_of(args, "--file").is_some()
 }
 
+/// `--force` only exists to overwrite a `--save` target; alone it is ambiguous.
+fn force_requires_save(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "--force") && value_of(args, "--save").is_none() {
+        return Err("--force requires --save".into());
+    }
+    Ok(())
+}
+
+/// Write a report atomically, refusing to clobber an existing file without `force`.
+///
+/// The temp file lives in the target's directory so the final `rename` stays on
+/// one filesystem; any failure removes the temp and leaves the old report intact.
+fn save_report(path: &Path, force: bool, json: &str) -> Result<(), String> {
+    if path.exists() && !force {
+        return Err(format!(
+            "{} already exists (pass --force to overwrite)",
+            path.display()
+        ));
+    }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(e) = std::fs::create_dir_all(parent)
+    {
+        return Err(format!("{}: {e}", parent.display()));
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("report.json");
+    let tmp = path.with_file_name(format!("{name}.tmp-{}", std::process::id()));
+    if let Err(e) = std::fs::write(&tmp, json) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", tmp.display()));
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", path.display()));
+    }
+    Ok(())
+}
+
 fn run_eval(args: &[String]) -> ExitCode {
     if let Err(e) = validate_args(
         args,
@@ -629,8 +717,10 @@ fn run_eval(args: &[String]) -> ExitCode {
             "--json",
             "--limit",
             "--root",
+            "--save",
+            "--force",
         ],
-        &["--set", "--file", "--limit", "--root"],
+        &["--set", "--file", "--limit", "--root", "--save"],
         false,
     ) {
         eprintln!("byeol eval: {e}");
@@ -640,6 +730,20 @@ fn run_eval(args: &[String]) -> ExitCode {
         eprintln!("byeol eval: use only one of --set or --file");
         return ExitCode::from(2);
     }
+    if let Err(e) = force_requires_save(args) {
+        eprintln!("byeol eval: {e}");
+        return ExitCode::from(2);
+    }
+    let dataset = match value_of(args, "--file") {
+        Some(path) => {
+            let stem = Path::new(path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(path);
+            eval::dataset_meta(stem)
+        }
+        None => eval::dataset_meta(value_of(args, "--set").unwrap_or("dev-en")),
+    };
     let cases: Vec<eval::Case> = match value_of(args, "--file") {
         Some(path) => {
             let text = match std::fs::read_to_string(path) {
@@ -693,7 +797,16 @@ fn run_eval(args: &[String]) -> ExitCode {
         }
     };
 
-    let result = eval::run(&cases, limit, &roots);
+    let result = eval::run(&cases, limit, &roots, dataset);
+
+    if let Some(path) = value_of(args, "--save") {
+        let force = args.iter().any(|a| a == "--force");
+        if let Err(e) = save_report(Path::new(path), force, &eval::report_json(&result, limit)) {
+            eprintln!("byeol eval: {e}");
+            return ExitCode::from(2);
+        }
+        eprintln!("saved: {path}");
+    }
 
     if args.iter().any(|a| a == "--json") {
         println!("{}", serde_json::to_string_pretty(&result).unwrap());
@@ -708,6 +821,21 @@ fn run_eval(args: &[String]) -> ExitCode {
         println!();
     }
     let pct = |n: usize| format!("{:.1}%", n as f64 / result.total as f64 * 100.0);
+    println!(
+        "catalog: {} visible, {} hidden, hash {}",
+        result.catalog.skill_count, result.catalog.hidden, result.catalog.hash
+    );
+    println!(
+        "dataset: {} ({}, {}, {})",
+        result.dataset.name,
+        result.dataset.version.as_deref().unwrap_or("-"),
+        result.dataset.status.as_deref().unwrap_or("-"),
+        if result.dataset.frozen {
+            "frozen"
+        } else {
+            "open"
+        }
+    );
     println!("cases: {}", result.total);
     if result.total == 0 {
         println!("no cases");
@@ -716,6 +844,8 @@ fn run_eval(args: &[String]) -> ExitCode {
     println!("precision@1: {}/{} ({})", result.p1, result.total, pct(result.p1));
     println!("recall@3:    {}/{} ({})", result.r3, result.total, pct(result.r3));
     println!("recall@5:    {}/{} ({})", result.r5, result.total, pct(result.r5));
+    println!("mrr:         {:.3}", result.mrr);
+    println!("ndcg@5:      {:.3}", result.ndcg5);
 
     if result.by_domain.len() > 1 || !result.by_domain.contains_key("all") {
         println!("\nby domain:");
@@ -1248,6 +1378,7 @@ const LABEL_ALLOWED: &[&str] = &[
     "--seed",
     "--kind",
     "--include-eval",
+    "--include-duplicates",
     "--out",
     "--command",
 ];
@@ -1458,7 +1589,7 @@ fn free_path(path: &Path) -> PathBuf {
 fn cmd_export(args: &[String]) -> ExitCode {
     if let Err(e) = validate_args(
         args,
-        &["--export", "--out", "--command"],
+        &["--export", "--out", "--command", "--include-duplicates"],
         &["--out", "--command"],
         false,
     ) {
@@ -1472,6 +1603,12 @@ fn cmd_export(args: &[String]) -> ExitCode {
     }
     let (groups, _labels, _invalid_lines, _invalid_labels) = label_groups();
     let (cases, conflicted) = label::export_cases(&groups);
+    let include_duplicates = args.iter().any(|a| a == "--include-duplicates");
+    let (cases, skipped) = if include_duplicates {
+        (cases, 0)
+    } else {
+        label::dedupe_against_eval(cases, &eval_query_norms())
+    };
 
     let out = match value_of(args, "--out") {
         Some(path) => PathBuf::from(path),
@@ -1508,6 +1645,9 @@ fn cmd_export(args: &[String]) -> ExitCode {
             conflicted.len(),
             conflicted.join(", ")
         );
+    }
+    if skipped > 0 {
+        eprintln!("skipped duplicates: {skipped}");
     }
     ExitCode::SUCCESS
 }
@@ -1785,20 +1925,49 @@ fn parse_kind_filter(value: Option<&str>) -> Result<Option<&'static str>, String
     }
 }
 
-/// Normalized queries already covered by any embedded eval set.
+/// Normalized queries from one eval case file; empty when it cannot be parsed.
+fn norms_from_json(text: &str) -> Vec<String> {
+    let Ok(cases) = serde_json::from_str::<Vec<eval::Case>>(text) else {
+        return Vec::new();
+    };
+    cases
+        .iter()
+        .map(|case| label::normalize_query(&case.query))
+        .collect()
+}
+
+/// Normalized queries in the top-level `dir/*.json` case files.
+///
+/// Committed sets live next to the binary (`eval/live-*.json`), so export has to
+/// look at the working tree too; missing files or non-case JSON are ignored.
+fn eval_query_norms_in(dir: &Path) -> HashSet<String> {
+    let mut norms = HashSet::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return norms;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") || !path.is_file() {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        norms.extend(norms_from_json(&text));
+    }
+    norms
+}
+
+/// Normalized queries already covered by embedded sets or `eval/*.json`.
 fn eval_query_norms() -> HashSet<String> {
     let mut norms = HashSet::new();
     for set in EVAL_SETS {
         let Some(text) = eval_text(set) else {
             continue;
         };
-        let Ok(cases) = serde_json::from_str::<Vec<eval::Case>>(text) else {
-            continue;
-        };
-        for case in cases {
-            norms.insert(label::normalize_query(&case.query));
-        }
+        norms.extend(norms_from_json(text));
     }
+    norms.extend(eval_query_norms_in(Path::new("eval")));
     norms
 }
 
@@ -1969,6 +2138,18 @@ mod tests {
     }
 
     #[test]
+    fn eval_rejects_force_without_save() {
+        let args = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+        assert_eq!(
+            force_requires_save(&args(&["--force"])),
+            Err("--force requires --save".to_string())
+        );
+        assert!(force_requires_save(&args(&["--save", "r.json", "--force"])).is_ok());
+        assert!(force_requires_save(&args(&["--save", "r.json"])).is_ok());
+        assert!(force_requires_save(&args(&[])).is_ok());
+    }
+
+    #[test]
     fn parse_skills_trims_drops_empty_and_dedupes() {
         assert_eq!(
             parse_skills(" a, b , ,a,c,b "),
@@ -1983,6 +2164,19 @@ mod tests {
         assert!(validate_args(&["--nope".into()], &["--list"], &[], true).is_err());
         assert!(validate_args(&["--nope".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_err());
         assert!(validate_args(&["--list".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_ok());
+    }
+
+    #[test]
+    fn label_accepts_export_include_duplicates_flag() {
+        assert!(
+            validate_args(
+                &["--export".into(), "--include-duplicates".into()],
+                LABEL_ALLOWED,
+                LABEL_VALUED,
+                true
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -2094,6 +2288,56 @@ mod tests {
         assert!(eval_text("nope").is_none());
     }
 
+    #[test]
+    fn norms_from_json_normalizes_and_tolerates_bad_input() {
+        let text = r#"[{"query":"Review  JWT","expect":["a"]},{"query":"New   Query","expect":[]}]"#;
+        assert_eq!(norms_from_json(text), vec!["review jwt", "new query"]);
+        assert!(norms_from_json("not json").is_empty());
+        assert!(norms_from_json(r#"[{"query":"no expect"}]"#).is_empty());
+    }
+
+    #[test]
+    fn eval_query_norms_in_reads_top_level_json_only() {
+        let dir = std::env::temp_dir().join(format!("byeol-norms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("nested")).unwrap();
+        std::fs::write(
+            dir.join("set.json"),
+            r#"[{"query":"Review  JWT","expect":["a"]}]"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("notes.txt"), "Review  JWT").unwrap();
+        std::fs::write(
+            dir.join("nested").join("deep.json"),
+            r#"[{"query":"Nested","expect":[]}]"#,
+        )
+        .unwrap();
+
+        let norms = eval_query_norms_in(&dir);
+        assert!(norms.contains("review jwt"));
+        assert_eq!(norms.len(), 1, "non-JSON and nested files are skipped");
+        assert!(eval_query_norms_in(&dir.join("missing")).is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+
+    #[test]
+    fn save_report_refuses_overwrite_without_force() {
+        let dir = std::env::temp_dir().join(format!("byeol-report-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("r.json");
+        save_report(&path, false, "{}\n").unwrap();
+        assert!(save_report(&path, false, "{\"x\":1}\n").is_err());
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "{}\n",
+            "refused save leaves the old report intact"
+        );
+        save_report(&path, true, "{\"x\":1}\n").unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains("\"x\""));
+        assert!(!dir.join(format!("r.json.tmp-{}", std::process::id())).exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn log_entry_records_results_and_scores() {
@@ -2221,5 +2465,22 @@ mod tests {
         let s = summarize(&rows);
         assert_eq!(s.zero, 2);
         assert_eq!(s.misses, vec![("missing".to_string(), 2)]);
+    }
+
+    #[test]
+    fn status_json_matches_catalog_hash() {
+        let root = std::env::temp_dir().join(format!("byeol-status-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("alpha")).unwrap();
+        std::fs::write(
+            root.join("alpha").join("SKILL.md"),
+            "---\nname: Alpha\ndescription: alpha skill\n---\nbody\n",
+        )
+        .unwrap();
+        let skills = search::load_skills(std::slice::from_ref(&root));
+        let c = catalog::info(&skills);
+        let payload = status_payload(1, 1, 0, 1, &c.hash, &[], &[]);
+        assert_eq!(payload["catalog_hash"], c.hash);
+        assert_eq!(payload["skills"], 1);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

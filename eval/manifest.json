@@ -1,0 +1,20 @@
+{
+  "sets": {
+    "dev-en": { "version": "2026-12-08", "status": "working", "frozen": false },
+    "val-en": { "version": "2026-12-08", "status": "working", "frozen": false },
+    "fresh-en": { "version": "2026-12-08", "status": "working", "frozen": false },
+    "fresh2-en": { "version": "2026-12-08", "status": "working", "frozen": false },
+    "fresh2-plain": { "version": "2026-12-08", "status": "working", "frozen": false },
+    "fresh3-en": { "version": "2026-12-08", "status": "working", "frozen": false },
+    "fresh3-plain": { "version": "2026-12-08", "status": "working", "frozen": false },
+    "heldout-en": { "version": "2026-12-08", "status": "historical", "frozen": true },
+    "heldout-en-30": { "version": "2026-12-08", "status": "historical", "frozen": true },
+    "real-en-40": {
+      "version": "2026-12-08",
+      "status": "historical",
+      "frozen": true,
+      "note": "dataset originated at a 380-skill catalog; see catalog for this run"
+    },
+    "live-2026-12-10": { "version": "2026-12-10", "status": "candidate", "frozen": false }
+  }
+}

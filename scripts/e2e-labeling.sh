@@ -7,8 +7,8 @@ tmp=$(mktemp -d)
 export XDG_DATA_HOME="$tmp"
 trap 'rm -rf "$tmp"' EXIT
 
-$bin find "review jwt" >/dev/null
-$bin find "review jwt" >/dev/null
+$bin find "e2e labeling probe alpha" >/dev/null
+$bin find "e2e labeling probe alpha" >/dev/null
 log="$tmp/byeoljari/queries.jsonl"
 id1=$(grep -o '"event_id":"[^"]*"' "$log" | head -1 | cut -d'"' -f4)
 id2=$(grep -o '"event_id":"[^"]*"' "$log" | tail -1 | cut -d'"' -f4)

@@ -1,0 +1,16 @@
+[
+  {
+    "query": "review jwt",
+    "expect": [
+      "security-and-hardening"
+    ],
+    "domain": "labels"
+  },
+  {
+    "query": "write acceptance criteria before we code the feature",
+    "expect": [
+      "spec-driven-workflow"
+    ],
+    "domain": "labels"
+  }
+]
