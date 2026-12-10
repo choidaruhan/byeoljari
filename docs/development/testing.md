@@ -49,8 +49,9 @@ cargo run -- eval --set real-en-40 --save /tmp/byeol-report.json   # scratch cop
 A report contains `tool.version`, `evaluated_at`, `catalog {skill_count,total,hidden,hash}`,
 `dataset {name,version,status,frozen}`, metrics, and per-case results. Every report
 records the catalog hash, so two reports are comparable only when their hashes match
-**and** no hidden skill changed; hidden edits are not captured by the hash (they still
-feed BM25 corpus statistics). `byeol status --json` exposes the current hash. A hash
+**and** no hidden skill changed. The catalog hash covers the visible catalog only;
+hidden skills still affect BM25 `df`/IDF and are not captured, so a separate
+`scoring_hash` is tracked for 0.7.2. `byeol status --json` exposes the current hash. A hash
 mismatch means the catalog changed, not that the query set is wrong.
 
 `eval/manifest.json` classifies each set:
@@ -76,15 +77,15 @@ byeol label --stats            # coverage: ready / unlabeled / conflicted
 byeol label <event_id> --verdict good --skills <id>
 byeol label --export           # write promotable eval cases to eval/labels-YYYY-MM-DD.json
 byeol label --export --include-duplicates   # keep queries already covered by an eval set
-byeol eval --file eval/fresh4-en.json
+byeol eval --file eval/live-2026-12-10.json
 ```
 
 `labels.jsonl` is append-only, and the unit of analysis is the `query_key`
 group; a group with conflicting labels is `conflicted` and never exported
 automatically. Export dedupes normalized queries against the embedded eval sets
-**and** `eval/*.json` in the current working directory, so run it from the repo
-root. Labels live locally in `labels.jsonl`; only promoted `eval/*.json` files
-are committed.
+**and** `eval/*.json` in the current working directory, so labeling and export
+must run from the repo root. Labels live locally in `labels.jsonl`; only
+promoted `eval/*.json` files are committed.
 
 ## Promotion Checklist
 

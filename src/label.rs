@@ -623,7 +623,8 @@ pub fn export_cases(groups: &[Group]) -> (Vec<eval::Case>, Vec<String>) {
     (cases.into_iter().map(|(_, case)| case).collect(), conflicted)
 }
 
-/// Drop exported cases whose normalized query an embedded eval set already covers.
+/// Drop exported cases whose normalized query an embedded eval set or a
+/// top-level `eval/*.json` in the current working directory already covers.
 ///
 /// Order is preserved and the count of dropped cases is returned so the caller
 /// can tell the user how much of the export was redundant.
