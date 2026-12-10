@@ -1,0 +1,818 @@
+{
+  "tool": {
+    "version": "0.7.1"
+  },
+  "evaluated_at": "2026-12-10T04:43:55Z",
+  "catalog": {
+    "skill_count": 3085,
+    "total": 3132,
+    "hidden": 47,
+    "hash": "0f826142da826a73"
+  },
+  "dataset": {
+    "name": "real-en-40",
+    "version": "2026-12-08",
+    "status": "historical",
+    "frozen": true,
+    "note": "380-skill historical baseline"
+  },
+  "limit": 5,
+  "metrics": {
+    "total": 40,
+    "p1": 19,
+    "r3": 27,
+    "r5": 33,
+    "mrr": 0.6004166666666666,
+    "ndcg5": 0.5763560106711538
+  },
+  "cases": [
+    {
+      "query": "security: review jwt validation logic",
+      "domain": "security",
+      "got": [
+        "implementing-jwt-signing-and-verification",
+        "testing-jwt-token-security",
+        "security-review",
+        "testing-for-business-logic-vulnerabilities",
+        "mcp-implementation-security-review"
+      ],
+      "expect": [
+        "security-audit",
+        "security-and-hardening"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": false,
+      "mrr": 0.0,
+      "ndcg5": -0.0
+    },
+    {
+      "query": "deploy cloudflare workers production git push release",
+      "domain": "deploy",
+      "got": [
+        "cloudflare-deploy",
+        "deploying-cloudflare-access-for-zero-trust",
+        "git-workflow-and-versioning",
+        "shipping-and-launch",
+        "git-guardrails-claude-code"
+      ],
+      "expect": [
+        "shipping-and-launch"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": true,
+      "mrr": 0.25,
+      "ndcg5": 0.43067655807339306
+    },
+    {
+      "query": "debugging: flaky test fails one in ten runs",
+      "domain": "debugging",
+      "got": [
+        "debugging-and-error-recovery",
+        "java-debugging",
+        "diagnose-ci-gate",
+        "red-green-proof",
+        "browser-testing-with-devtools"
+      ],
+      "expect": [
+        "debugging-and-error-recovery"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "review jwt validation logic",
+      "domain": "security",
+      "got": [
+        "implementing-jwt-signing-and-verification",
+        "exploiting-jwt-algorithm-confusion-attack",
+        "offensive-jwt",
+        "performing-jwt-none-algorithm-attack",
+        "testing-jwt-token-security"
+      ],
+      "expect": [
+        "security-audit",
+        "security-and-hardening",
+        "code-review"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": false,
+      "mrr": 0.0,
+      "ndcg5": -0.0
+    },
+    {
+      "query": "PPT",
+      "domain": "documents",
+      "got": [
+        "baoyu-slide-deck",
+        "pptx",
+        "md-slides",
+        "paper-slides",
+        "scientific-slides"
+      ],
+      "expect": [
+        "pptx"
+      ],
+      "p1": false,
+      "r3": true,
+      "r5": true,
+      "mrr": 0.5,
+      "ndcg5": 0.6309297535714575
+    },
+    {
+      "query": "codebase architecture overview",
+      "domain": "architecture",
+      "got": [
+        "improve-codebase-architecture",
+        "graphify",
+        "acquire-codebase-knowledge",
+        "architecture-blueprint-generator",
+        "codebase-design"
+      ],
+      "expect": [
+        "improve-codebase-architecture",
+        "codebase-design"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 0.8503449055347546
+    },
+    {
+      "query": "code review",
+      "domain": "review",
+      "got": [
+        "code-review-and-quality",
+        "gerrit-code-review",
+        "postgresql-code-review",
+        "sql-code-review",
+        "code-review"
+      ],
+      "expect": [
+        "code-review",
+        "code-review-and-quality"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 0.8503449055347546
+    },
+    {
+      "query": "review: code review",
+      "domain": "review",
+      "got": [
+        "code-review-and-quality",
+        "gerrit-code-review",
+        "postgresql-code-review",
+        "sql-code-review",
+        "code-review"
+      ],
+      "expect": [
+        "code-review"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": true,
+      "mrr": 0.2,
+      "ndcg5": 0.38685280723454163
+    },
+    {
+      "query": "vulnerability",
+      "domain": "security",
+      "got": [
+        "building-vulnerability-aging-and-sla-tracking",
+        "building-vulnerability-dashboard-with-defectdojo",
+        "building-vulnerability-exception-tracking-system",
+        "building-vulnerability-scanning-workflow",
+        "exploiting-zerologon-vulnerability-cve-2020-1472"
+      ],
+      "expect": [
+        "security-audit",
+        "security-and-hardening"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": false,
+      "mrr": 0.0,
+      "ndcg5": -0.0
+    },
+    {
+      "query": "debug",
+      "domain": "debugging",
+      "got": [
+        "debugging-and-error-recovery",
+        "flowstudio-power-automate-debug",
+        "java-debugging",
+        "web-debug-search",
+        "debugging-wizard"
+      ],
+      "expect": [
+        "debugging-and-error-recovery"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "squash multiple commits into one rebase",
+      "domain": "git",
+      "got": [
+        "git-workflow-and-versioning",
+        "git-commit",
+        "commit-craft",
+        "rebase-current-branch",
+        "conventional-commit"
+      ],
+      "expect": [
+        "git-workflow-and-versioning"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "planning: prioritize roadmap backlog retrieval evaluation tuning",
+      "domain": "planning",
+      "got": [
+        "spanner-graph-query-tuning",
+        "agent-platform-tuning",
+        "agent-platform-tuning-management",
+        "fine-tuning-expert",
+        "fine-tuning-openvla-oft"
+      ],
+      "expect": [
+        "planning-and-task-breakdown"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": false,
+      "mrr": 0.0,
+      "ndcg5": -0.0
+    },
+    {
+      "query": "design: redesign existing dashboard interface",
+      "domain": "design",
+      "got": [
+        "brainstorm-experiments-existing",
+        "brainstorm-ideas-existing",
+        "identify-assumptions-existing",
+        "penpot-uiux-design",
+        "impeccable"
+      ],
+      "expect": [
+        "ui-ux-pro-max",
+        "frontend-design",
+        "design"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": false,
+      "mrr": 0.0,
+      "ndcg5": -0.0
+    },
+    {
+      "query": "design: make UI less generic AI looking",
+      "domain": "design",
+      "got": [
+        "design-taste-frontend",
+        "frontend-ui-engineering",
+        "api-and-interface-design",
+        "codebase-design",
+        "ui-ux-pro-max"
+      ],
+      "expect": [
+        "design-taste-frontend",
+        "frontend-design"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 0.6131471927654584
+    },
+    {
+      "query": "accessibility: audit WCAG violations page",
+      "domain": "accessibility",
+      "got": [
+        "accessibility-engineering",
+        "a11y-audit",
+        "landing-page-conversion-audit",
+        "agent-platform-access-audit",
+        "seo-audit"
+      ],
+      "expect": [
+        "accessibility-engineering"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "design: build design system tokens",
+      "domain": "design",
+      "got": [
+        "ui-design-system",
+        "design-system",
+        "implementing-canary-tokens-for-network-intrusion",
+        "design",
+        "penpot-uiux-design"
+      ],
+      "expect": [
+        "design-system"
+      ],
+      "p1": false,
+      "r3": true,
+      "r5": true,
+      "mrr": 0.5,
+      "ndcg5": 0.6309297535714575
+    },
+    {
+      "query": "animation: improve button hover animation",
+      "domain": "animation",
+      "got": [
+        "improve-animations",
+        "animate",
+        "find-animation-opportunities",
+        "remove-animations",
+        "building-phishing-reporting-button-workflow"
+      ],
+      "expect": [
+        "improve-animations"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "tdd: write tests first then implement",
+      "domain": "testing",
+      "got": [
+        "addyosmani-tdd",
+        "tdd-guide",
+        "implementing-api-security-testing-with-42crunch",
+        "implementing-fuzz-testing-in-cicd-with-aflplusplus",
+        "planning-oracle-to-postgres-migration-integration-testing"
+      ],
+      "expect": [
+        "tdd",
+        "addyosmani-tdd"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 0.6131471927654584
+    },
+    {
+      "query": "planning: break spec into tickets",
+      "domain": "planning",
+      "got": [
+        "to-tickets",
+        "planning-and-task-breakdown",
+        "implement-spec",
+        "support-ticket-triage",
+        "conducting-pass-the-ticket-attack"
+      ],
+      "expect": [
+        "planning-and-task-breakdown"
+      ],
+      "p1": false,
+      "r3": true,
+      "r5": true,
+      "mrr": 0.5,
+      "ndcg5": 0.6309297535714575
+    },
+    {
+      "query": "review: review the diff quality",
+      "domain": "review",
+      "got": [
+        "code-review-and-quality",
+        "pr-review-expert",
+        "terraform-azurerm-set-diff-analyzer",
+        "protobuf-grpc-api-review",
+        "ponytail-review"
+      ],
+      "expect": [
+        "code-review-and-quality",
+        "code-review"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 0.6131471927654584
+    },
+    {
+      "query": "debugging: flaky test fails sometimes",
+      "domain": "debugging",
+      "got": [
+        "debugging-and-error-recovery",
+        "fix",
+        "java-debugging",
+        "red-green-proof",
+        "debugging-wizard"
+      ],
+      "expect": [
+        "debugging-and-error-recovery"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "documents: turn outline into slides",
+      "domain": "documents",
+      "got": [
+        "course-slides",
+        "md-slides",
+        "paper-slides",
+        "scientific-slides",
+        "slides"
+      ],
+      "expect": [
+        "pptx",
+        "slides",
+        "scientific-slides"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": true,
+      "mrr": 0.25,
+      "ndcg5": 0.38364913903790027
+    },
+    {
+      "query": "dark mode theme color contrast",
+      "domain": "design",
+      "got": [
+        "impeccable",
+        "theme-factory",
+        "noob-mode",
+        "ui-styling",
+        "performing-dark-web-monitoring-for-threats"
+      ],
+      "expect": [
+        "ui-styling",
+        "theme-factory"
+      ],
+      "p1": false,
+      "r3": true,
+      "r5": true,
+      "mrr": 0.5,
+      "ndcg5": 0.6509209298071326
+    },
+    {
+      "query": "mobile touch viewport tap",
+      "domain": "mobile",
+      "got": [
+        "mobile-native",
+        "viewport-audit",
+        "performing-mobile-device-forensics-with-cellebrite",
+        "offensive-mobile",
+        "browser-testing-with-devtools"
+      ],
+      "expect": [
+        "mobile-native",
+        "break-ui"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 0.6131471927654584
+    },
+    {
+      "query": "time series forecasting",
+      "domain": "data",
+      "got": [
+        "timesfm-forecasting",
+        "cloud-monitoring-list-time-series-request",
+        "statsmodels",
+        "aeon",
+        "bigquery-ai-ml"
+      ],
+      "expect": [
+        "timesfm-forecasting"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "take a screenshot",
+      "domain": "browser",
+      "got": [
+        "agent-browser",
+        "full-page-screenshot",
+        "pr-screenshots",
+        "screenshot",
+        "ui-screenshots"
+      ],
+      "expect": [
+        "agent-browser"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "reduce churn retention",
+      "domain": "marketing",
+      "got": [
+        "churn-prevention",
+        "refactor-method-complexity-reduce",
+        "cco-review",
+        "chief-customer-officer-advisor",
+        "cohort-analysis"
+      ],
+      "expect": [
+        "churn-prevention"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "literature review paper",
+      "domain": "research",
+      "got": [
+        "literature-review",
+        "bgpt-paper-search",
+        "comm-lit-review",
+        "paper-lookup",
+        "paper-plan"
+      ],
+      "expect": [
+        "literature-review"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "systematic literature review synthesis",
+      "domain": "research",
+      "got": [
+        "literature-review",
+        "bgpt-paper-search",
+        "nature-literature-pipeline",
+        "performing-privileged-account-access-review",
+        "board-meeting"
+      ],
+      "expect": [
+        "literature-review"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    },
+    {
+      "query": "test on real device tap highlight",
+      "domain": "mobile",
+      "got": [
+        "attacking-oauth-with-device-code-phishing",
+        "medical-device-software",
+        "developer-device-platform-device-run",
+        "on-device-delegate",
+        "mobile-native"
+      ],
+      "expect": [
+        "browser-testing-with-devtools",
+        "mobile-native"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": true,
+      "mrr": 0.2,
+      "ndcg5": 0.23719771276929622
+    },
+    {
+      "query": "normal distribution statistics",
+      "domain": "data",
+      "got": [
+        "nature-statistics",
+        "statistical-analysis",
+        "implementing-network-traffic-baselining",
+        "skill-distribution-audit",
+        "performing-network-traffic-analysis-with-tshark"
+      ],
+      "expect": [
+        "statistical-analysis"
+      ],
+      "p1": false,
+      "r3": true,
+      "r5": true,
+      "mrr": 0.5,
+      "ndcg5": 0.6309297535714575
+    },
+    {
+      "query": "architecture: understand codebase structure overview",
+      "domain": "architecture",
+      "got": [
+        "understand-dashboard",
+        "understand-explain",
+        "understand-chat",
+        "understand-domain",
+        "improve-codebase-architecture"
+      ],
+      "expect": [
+        "codebase-design",
+        "improve-codebase-architecture",
+        "graphify"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": true,
+      "mrr": 0.2,
+      "ndcg5": 0.18154179253735267
+    },
+    {
+      "query": "design: responsive hide text on narrow mobile screen css",
+      "domain": "design",
+      "got": [
+        "mobile-native",
+        "ui-ux-pro-max",
+        "ui-design-system",
+        "ui-styling",
+        "break-ui"
+      ],
+      "expect": [
+        "ui-styling",
+        "frontend-design",
+        "break-ui"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": true,
+      "mrr": 0.25,
+      "ndcg5": 0.38364913903790027
+    },
+    {
+      "query": "research: documentation framework comparison best practices",
+      "domain": "research",
+      "got": [
+        "notion-research-documentation",
+        "documentation-writer",
+        "documentation-and-adrs",
+        "oo-component-documentation",
+        "project-documentation"
+      ],
+      "expect": [
+        "documentation-and-adrs",
+        "project-documentation",
+        "doc-coauthoring"
+      ],
+      "p1": false,
+      "r3": true,
+      "r5": true,
+      "mrr": 0.3333333333333333,
+      "ndcg5": 0.41618115554873086
+    },
+    {
+      "query": "research: local LLM hardware requirements GPU memory fit",
+      "domain": "research",
+      "got": [
+        "create-github-issues-for-unmet-specification-requirements",
+        "optimize-for-gpu",
+        "vast-gpu",
+        "gke-ai-troubleshooting-handle-disruption-gpu-tpu",
+        "distributed-llm-pretraining-torchtitan"
+      ],
+      "expect": [
+        "optimize-for-gpu",
+        "research"
+      ],
+      "p1": false,
+      "r3": true,
+      "r5": true,
+      "mrr": 0.5,
+      "ndcg5": 0.38685280723454163
+    },
+    {
+      "query": "research: mac mini hardware purchase local LLM memory bandwidth",
+      "domain": "research",
+      "got": [
+        "mini-context-graph",
+        "performing-bandwidth-throttling-attack-simulation",
+        "llama-cpp",
+        "bb-local-toolkit",
+        "orchestrating-llm-attacks-with-pyrit"
+      ],
+      "expect": [
+        "research"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": false,
+      "mrr": 0.0,
+      "ndcg5": -0.0
+    },
+    {
+      "query": "design: review UI UX usability visual audit",
+      "domain": "design",
+      "got": [
+        "ui-ux-pro-max",
+        "web-design-guidelines",
+        "team-ui",
+        "ux-review",
+        "penpot-uiux-design"
+      ],
+      "expect": [
+        "ui-ux-pro-max",
+        "design-taste-frontend"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 0.6131471927654584
+    },
+    {
+      "query": "review: review skill documentation and structure quality",
+      "domain": "review",
+      "got": [
+        "quality-documentation-manager",
+        "documentation-writer",
+        "code-review-and-quality",
+        "salesforce-apex-quality",
+        "notion-research-documentation"
+      ],
+      "expect": [
+        "writing-guidelines",
+        "perfect-docs",
+        "doc-coauthoring"
+      ],
+      "p1": false,
+      "r3": false,
+      "r5": false,
+      "mrr": 0.0,
+      "ndcg5": -0.0
+    },
+    {
+      "query": "resynchronizing docs after code change",
+      "domain": "docs",
+      "got": [
+        "docx",
+        "docs-sync-audit",
+        "project-documentation",
+        "microsoft-docs",
+        "perfect-docs"
+      ],
+      "expect": [
+        "project-documentation",
+        "documentation-and-adrs"
+      ],
+      "p1": false,
+      "r3": true,
+      "r5": true,
+      "mrr": 0.3333333333333333,
+      "ndcg5": 0.3065735963827292
+    },
+    {
+      "query": "documents: create and maintain project documentation",
+      "domain": "docs",
+      "got": [
+        "project-documentation",
+        "doc-coauthoring",
+        "oo-component-documentation",
+        "csharp-docs",
+        "java-docs"
+      ],
+      "expect": [
+        "project-documentation",
+        "doc-coauthoring"
+      ],
+      "p1": true,
+      "r3": true,
+      "r5": true,
+      "mrr": 1.0,
+      "ndcg5": 1.0
+    }
+  ]
+}

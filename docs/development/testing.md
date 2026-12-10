@@ -35,9 +35,36 @@ cargo run -- eval --set dev-en
 cargo run -- eval --set heldout-en-30
 ```
 
-Metrics are precision@1, recall@3, and recall@5.
+Metrics are precision@1, recall@3, recall@5, MRR, and nDCG@5.
 
-## Labeling and Promotion
+## Reports
+
+`eval --save` writes a self-contained report that pins the catalog it measured:
+
+```bash
+cargo run -- eval --set real-en-40 --save eval/reports/2026-12-10-real-en-40.json
+cargo run -- eval --set real-en-40 --save /tmp/report.json --force   # overwrite
+```
+
+A report contains `tool.version`, `evaluated_at`, `catalog {skill_count,total,hidden,hash}`,
+`dataset {name,version,status,frozen}`, metrics, and per-case results. Every report
+records the catalog hash, so two reports are comparable only when their hashes match;
+`byeol status --json` exposes the current hash. A hash mismatch means the catalog
+changed, not that the query set is wrong.
+
+`eval/manifest.json` classifies each set:
+
+| Status | Meaning |
+|---|---|
+| `historical` | Frozen baseline from an earlier catalog; never edited or tuned against |
+| `working` | Dev/validation sets used for tuning |
+| `candidate` | New real-usage cases, not yet promoted or compared |
+| `official` | Promoted set used for release claims |
+
+Only historical baselines are committed to `eval/reports/`. Candidate reports stay
+local until a human promotes the set.
+
+## Labeling
 
 Real searches are labeled locally, then promoted into eval sets only when the
 group is ready:
@@ -54,6 +81,20 @@ byeol eval --file eval/fresh4-en.json
 group; a group with conflicting labels is `conflicted` and never exported
 automatically. Labels live locally in `labels.jsonl`; only promoted
 `eval/*.json` files are committed.
+
+## Promotion Checklist
+
+A candidate set becomes official only after a human checks all of:
+
+- At least 30 unique query groups.
+- `conflicted: 0` in `byeol label --stats`.
+- `invalid_labels: 0`.
+- No duplicate query across eval sets (`byeol label --export` skips them; check manually).
+- Every `expected` skill ID is installed in the target catalog.
+- A saved report with the catalog hash for the run being promoted.
+- Explicit human review of the cases and the numbers.
+
+The tool never promotes a set automatically, and a passing eval is not approval.
 
 ## Adoption Logs
 

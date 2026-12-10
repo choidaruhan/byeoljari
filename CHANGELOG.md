@@ -4,6 +4,29 @@ All notable changes to this project. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project uses `0.x`
 versions until the CLI stabilizes.
 
+## [0.7.1] - 2026-12-10
+
+No search change. This release makes evaluation results reproducible across catalog versions.
+
+### Added
+
+- `byeol eval --save <path> [--force]` writes a self-contained report with
+  `tool.version`, `evaluated_at`, `catalog {skill_count,total,hidden,hash}`,
+  `dataset {name,version,status,frozen}`, metrics, and per-case results.
+- `catalog_hash` is FNV-1a over length-prefixed visible `id+name+description`,
+  sorted by id. `byeol status --json` exposes it.
+- `MRR` and `nDCG@5` are added to `eval` output (`--json` and reports).
+- `eval/manifest.json` marks sets as `historical`, `working`, `candidate`, or
+  `official`. `real-en-40` is historical and frozen.
+- `byeol label --export` skips queries already present in an eval set;
+  `--include-duplicates` overrides.
+- `eval/live-2026-12-10.json` seeds the current-catalog candidate set, and
+  `eval/reports/2026-12-10-real-en-40.json` records the historical baseline.
+
+### Changed
+
+- `eval` text output shows the catalog hash and dataset status before metrics.
+
 ## [0.7.0] - 2026-12-09
 
 No search change. This release makes real usage labelable and promotable.
