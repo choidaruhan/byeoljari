@@ -66,7 +66,7 @@ usage:
   byeol recommend \"<task>\" [--limit 5] [--judge [--judge-cmd <cmd>]] [--judge-topk 20] [--root <path>]...
   byeol load <id> [--json] [--root <path>]...
   byeol status [--root <path>]...
-  byeol eval [--verbose] [--json] [--set <name>|--file <path>] [--root <path>]...
+  byeol eval [--verbose] [--json] [--set <name>|--file <path>] [--save <path> [--force]] [--root <path>]...
   byeol stats [--json]
   byeol misses [--json] [--limit 20]
   byeol label --list|--stats|--sample N|--export|--interactive [...]
@@ -620,6 +620,39 @@ fn eval_source_conflict(args: &[String]) -> bool {
     value_of(args, "--set").is_some() && value_of(args, "--file").is_some()
 }
 
+/// Write a report atomically, refusing to clobber an existing file without `force`.
+///
+/// The temp file lives in the target's directory so the final `rename` stays on
+/// one filesystem; any failure removes the temp and leaves the old report intact.
+fn save_report(path: &Path, force: bool, json: &str) -> Result<(), String> {
+    if path.exists() && !force {
+        return Err(format!(
+            "{} already exists (pass --force to overwrite)",
+            path.display()
+        ));
+    }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(e) = std::fs::create_dir_all(parent)
+    {
+        return Err(format!("{}: {e}", parent.display()));
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("report.json");
+    let tmp = path.with_file_name(format!("{name}.tmp-{}", std::process::id()));
+    if let Err(e) = std::fs::write(&tmp, json) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", tmp.display()));
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", path.display()));
+    }
+    Ok(())
+}
+
 fn run_eval(args: &[String]) -> ExitCode {
     if let Err(e) = validate_args(
         args,
@@ -630,8 +663,10 @@ fn run_eval(args: &[String]) -> ExitCode {
             "--json",
             "--limit",
             "--root",
+            "--save",
+            "--force",
         ],
-        &["--set", "--file", "--limit", "--root"],
+        &["--set", "--file", "--limit", "--root", "--save"],
         false,
     ) {
         eprintln!("byeol eval: {e}");
@@ -641,6 +676,16 @@ fn run_eval(args: &[String]) -> ExitCode {
         eprintln!("byeol eval: use only one of --set or --file");
         return ExitCode::from(2);
     }
+    let dataset = match value_of(args, "--file") {
+        Some(path) => {
+            let stem = Path::new(path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(path);
+            eval::dataset_meta(stem)
+        }
+        None => eval::dataset_meta(value_of(args, "--set").unwrap_or("dev-en")),
+    };
     let cases: Vec<eval::Case> = match value_of(args, "--file") {
         Some(path) => {
             let text = match std::fs::read_to_string(path) {
@@ -694,7 +739,16 @@ fn run_eval(args: &[String]) -> ExitCode {
         }
     };
 
-    let result = eval::run(&cases, limit, &roots);
+    let result = eval::run(&cases, limit, &roots, dataset);
+
+    if let Some(path) = value_of(args, "--save") {
+        let force = args.iter().any(|a| a == "--force");
+        if let Err(e) = save_report(Path::new(path), force, &eval::report_json(&result, limit)) {
+            eprintln!("byeol eval: {e}");
+            return ExitCode::from(2);
+        }
+        eprintln!("saved: {path}");
+    }
 
     if args.iter().any(|a| a == "--json") {
         println!("{}", serde_json::to_string_pretty(&result).unwrap());
@@ -709,6 +763,21 @@ fn run_eval(args: &[String]) -> ExitCode {
         println!();
     }
     let pct = |n: usize| format!("{:.1}%", n as f64 / result.total as f64 * 100.0);
+    println!(
+        "catalog: {} visible, {} hidden, hash {}",
+        result.catalog.skill_count, result.catalog.hidden, result.catalog.hash
+    );
+    println!(
+        "dataset: {} ({}, {}, {})",
+        result.dataset.name,
+        result.dataset.version.as_deref().unwrap_or("-"),
+        result.dataset.status.as_deref().unwrap_or("-"),
+        if result.dataset.frozen {
+            "frozen"
+        } else {
+            "open"
+        }
+    );
     println!("cases: {}", result.total);
     if result.total == 0 {
         println!("no cases");
@@ -2097,6 +2166,24 @@ mod tests {
         assert!(eval_text("nope").is_none());
     }
 
+
+    #[test]
+    fn save_report_refuses_overwrite_without_force() {
+        let dir = std::env::temp_dir().join(format!("byeol-report-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("r.json");
+        save_report(&path, false, "{}\n").unwrap();
+        assert!(save_report(&path, false, "{\"x\":1}\n").is_err());
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "{}\n",
+            "refused save leaves the old report intact"
+        );
+        save_report(&path, true, "{\"x\":1}\n").unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains("\"x\""));
+        assert!(!dir.join(format!("r.json.tmp-{}", std::process::id())).exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn log_entry_records_results_and_scores() {

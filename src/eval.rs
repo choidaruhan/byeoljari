@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::catalog::CatalogInfo;
 use crate::search::{bm25_rank, load_skills};
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -38,6 +40,10 @@ pub struct DomainStat {
 
 #[derive(Debug, Serialize)]
 pub struct EvalResult {
+    pub tool_version: String,
+    pub evaluated_at: String,
+    pub catalog: CatalogInfo,
+    pub dataset: DatasetMeta,
     pub total: usize,
     pub p1: usize,
     pub r3: usize,
@@ -46,6 +52,66 @@ pub struct EvalResult {
     pub ndcg5: f64,
     pub by_domain: BTreeMap<String, DomainStat>,
     pub rows: Vec<Row>,
+}
+
+/// Self-contained, reproducible report file: everything needed to tell what was
+/// scored, against which catalog, and how.
+#[derive(Debug, Serialize)]
+pub struct Report<'a> {
+    pub tool: ToolInfo<'a>,
+    pub evaluated_at: &'a str,
+    pub catalog: &'a CatalogInfo,
+    pub dataset: &'a DatasetMeta,
+    pub limit: usize,
+    pub metrics: Metrics,
+    pub cases: &'a [Row],
+}
+
+#[derive(Debug, Serialize)]
+pub struct ToolInfo<'a> {
+    pub version: &'a str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Metrics {
+    pub total: usize,
+    pub p1: usize,
+    pub r3: usize,
+    pub r5: usize,
+    pub mrr: f64,
+    pub ndcg5: f64,
+}
+
+/// Pretty-printed report JSON, newline-terminated like every other output file.
+pub fn report_json(result: &EvalResult, limit: usize) -> String {
+    let report = Report {
+        tool: ToolInfo {
+            version: &result.tool_version,
+        },
+        evaluated_at: &result.evaluated_at,
+        catalog: &result.catalog,
+        dataset: &result.dataset,
+        limit,
+        metrics: Metrics {
+            total: result.total,
+            p1: result.p1,
+            r3: result.r3,
+            r5: result.r5,
+            mrr: result.mrr,
+            ndcg5: result.ndcg5,
+        },
+        cases: &result.rows,
+    };
+    let mut json = serde_json::to_string_pretty(&report).expect("report is serializable");
+    json.push('\n');
+    json
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// First-occurrence-preserving dedupe, so a repeated skill id counts once.
@@ -93,7 +159,6 @@ pub fn cases_from_json(text: &str) -> Result<Vec<Case>, String> {
 }
 
 /// Provenance and trust level of one evaluation dataset.
-#[allow(dead_code)] // wired into `run`/the report by the next task
 #[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct DatasetMeta {
@@ -104,7 +169,6 @@ pub struct DatasetMeta {
     pub note: Option<String>,
 }
 
-#[allow(dead_code)] // used by `dataset_meta_from_json`
 #[derive(Deserialize)]
 struct Manifest {
     #[serde(default)]
@@ -112,7 +176,6 @@ struct Manifest {
 }
 
 /// Metadata for a known set, or a default carrying only the set name.
-#[allow(dead_code)] // wired into `run`/the report by the next task
 pub fn dataset_meta(set: &str) -> DatasetMeta {
     dataset_meta_from_json(
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/manifest.json")),
@@ -121,7 +184,6 @@ pub fn dataset_meta(set: &str) -> DatasetMeta {
 }
 
 /// Look up `set` in a `{"sets": {...}}` manifest; any failure falls back to defaults.
-#[allow(dead_code)] // wired into `run`/the report by the next task
 pub fn dataset_meta_from_json(text: &str, set: &str) -> DatasetMeta {
     let fallback = DatasetMeta {
         name: set.to_string(),
@@ -139,7 +201,7 @@ pub fn dataset_meta_from_json(text: &str, set: &str) -> DatasetMeta {
     }
 }
 
-pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf]) -> EvalResult {
+pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf], dataset: DatasetMeta) -> EvalResult {
     let mut p1 = 0;
     let mut r3 = 0;
     let mut r5 = 0;
@@ -148,6 +210,7 @@ pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf]) -> EvalResult {
     let mut by_domain: BTreeMap<String, DomainStat> = BTreeMap::new();
     let mut rows = Vec::new();
     let skills = load_skills(roots);
+    let catalog = crate::catalog::info(&skills);
 
     for c in cases {
         let mut hits = bm25_rank(&c.query, &skills);
@@ -193,6 +256,10 @@ pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf]) -> EvalResult {
     let denom = cases.len() as f64;
     let mean = |sum: f64| if denom > 0.0 { sum / denom } else { 0.0 };
     EvalResult {
+        tool_version: env!("CARGO_PKG_VERSION").to_string(),
+        evaluated_at: crate::label::utc_rfc3339(now_secs()),
+        catalog,
+        dataset,
         total: cases.len(),
         p1,
         r3,
@@ -318,6 +385,51 @@ mod tests {
         assert_eq!(m.name, "real-en-40");
         assert_eq!(m.status, None);
         assert!(!m.frozen);
+    }
+
+    #[test]
+    fn report_json_has_catalog_dataset_and_metrics() {
+        let result = EvalResult {
+            tool_version: "0.7.1".into(),
+            evaluated_at: "2026-12-10T00:00:00Z".into(),
+            catalog: crate::catalog::CatalogInfo {
+                skill_count: 3,
+                total: 4,
+                hidden: 1,
+                hash: "abc".into(),
+            },
+            dataset: DatasetMeta {
+                name: "real-en-40".into(),
+                version: Some("2026-12-08".into()),
+                status: Some("historical".into()),
+                frozen: true,
+                note: None,
+            },
+            total: 1,
+            p1: 1,
+            r3: 1,
+            r5: 1,
+            mrr: 1.0,
+            ndcg5: 1.0,
+            by_domain: Default::default(),
+            rows: vec![Row {
+                query: "q".into(),
+                domain: "all".into(),
+                got: vec!["a".into()],
+                expect: vec!["a".into()],
+                p1: true,
+                r3: true,
+                r5: true,
+                mrr: 1.0,
+                ndcg5: 1.0,
+            }],
+        };
+        let v: serde_json::Value = serde_json::from_str(&report_json(&result, 5)).unwrap();
+        assert_eq!(v["tool"]["version"], "0.7.1");
+        assert_eq!(v["catalog"]["hash"], "abc");
+        assert_eq!(v["dataset"]["status"], "historical");
+        assert_eq!(v["metrics"]["mrr"], 1.0);
+        assert_eq!(v["cases"][0]["query"], "q");
     }
 
     #[test]

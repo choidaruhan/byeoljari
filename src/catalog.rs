@@ -6,8 +6,6 @@
 use crate::search::Skill;
 
 /// Counts and hash of one loaded catalog.
-// Wired into eval reports and `status --json` by later units.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct CatalogInfo {
     pub skill_count: usize,
@@ -17,7 +15,6 @@ pub struct CatalogInfo {
 }
 
 /// Summarize a loaded catalog; hidden skills affect the counts but not the hash.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn info(skills: &[Skill]) -> CatalogInfo {
     let hidden = skills.iter().filter(|s| s.hidden).count();
     let visible = skills.len() - hidden;
@@ -35,7 +32,6 @@ pub fn info(skills: &[Skill]) -> CatalogInfo {
 /// `u64` byte length followed by the bytes, so no two field splits can collide.
 /// Sorting makes the hash independent of root order, and the domain prefix keeps
 /// it from colliding with other byte streams.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn hash_visible(skills: &[Skill]) -> u64 {
     let mut visible: Vec<&Skill> = skills.iter().filter(|s| !s.hidden).collect();
     visible.sort_by(|a, b| a.id.as_bytes().cmp(b.id.as_bytes()));
@@ -164,7 +160,20 @@ mod tests {
     }
 
     #[test]
-    fn empty_catalog_is_offset_basis_with_zero_counts() {
+    fn hash_matches_the_golden_vector() {
+        // One fixed synthetic skill, hashed end to end. Changing the
+        // serialization (field order, length prefixing, domain tag, or hash)
+        // must update this test intentionally.
+        const GOLDEN_HASH_VISIBLE: u64 = 0x4479_643e_b85f_c482;
+        let root = temp_root("golden");
+        write_skill(&root, "alpha", "Alpha", "alpha skill", false);
+        let skills = crate::search::load_skills(std::slice::from_ref(&root));
+        assert_eq!(hash_visible(&skills), GOLDEN_HASH_VISIBLE);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn empty_catalog_has_zero_counts_and_a_stable_hash() {
         let info = info(&[]);
         assert_eq!(info.skill_count, 0);
         assert_eq!(info.total, 0);
