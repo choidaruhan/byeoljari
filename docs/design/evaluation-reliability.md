@@ -268,3 +268,5 @@ byeol eval --set real-en-40 --save eval/reports/2026-12-10-real-en-40.json
 - 2026-12-10: 보고서에 `tool.version`과 `evaluated_at`을 포함한다.
 - 2026-12-10: 데이터셋은 `historical`/`candidate`/`official` 상태로 분리하고,
   자동 승격하지 않는다.
+- 2026-12-10: a separate `scoring_hash` covering hidden skills (and BM25 df/IDF
+  inputs) is deferred to 0.7.2.

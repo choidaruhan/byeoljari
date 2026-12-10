@@ -62,6 +62,7 @@ mismatch means the catalog changed, not that the query set is wrong.
 | `working` | Dev/validation sets used for tuning |
 | `candidate` | New real-usage cases, not yet promoted or compared |
 | `official` | Promoted set used for release claims |
+| `unknown` | Not in the manifest (typo, `--file` stem, broken manifest); report shows `status: unknown`, not a silent default |
 
 Only historical and official baselines are committed to `eval/reports/`. Candidate
 reports stay local until a human promotes the set.
