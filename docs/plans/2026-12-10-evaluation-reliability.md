@@ -697,13 +697,16 @@ cargo run -q -- label --export --out eval/live-2026-12-10.json
 Expected: `skipped duplicates: 0` (or a count if a live query already exists in an embedded set).
 The file should contain the two first live labels (`review jwt`, acceptance-criteria success).
 
-- [ ] **Step 2: Save the historical baseline report**
+- [ ] **Step 2: Save a draft historical report (not committed)**
 
 Run:
 ```bash
-cargo run -q -- eval --set real-en-40 --save eval/reports/2026-12-10-real-en-40.json
+cargo run -q -- eval --set real-en-40 --save /tmp/byeol-historical-report.json
 ```
-Expected: report with `dataset.status == "historical"`, `dataset.frozen == true`, `catalog.skill_count` = current visible count, `metrics.mrr`/`ndcg5` present.
+Expected: report with `dataset.status == "historical"`, `dataset.frozen == true`,
+`catalog.skill_count` = current visible count, `metrics.mrr`/`ndcg5` present.
+`tool.version` is still `0.7.0` at this point; the **final** historical report is
+generated after the version bump in Task 8.
 
 - [ ] **Step 3: Verify the candidate set runs**
 
@@ -713,23 +716,24 @@ cargo run -q -- eval --file eval/live-2026-12-10.json
 ```
 Expected: `cases: N` (N = exported cases) with metrics; no `NaN`.
 
-- [ ] **Step 4: Sanity-check report fields**
+- [ ] **Step 4: Sanity-check the draft report**
 
 Run:
 ```bash
 python3 - <<'PY'
 import json
-r=json.load(open('eval/reports/2026-12-10-real-en-40.json'))
+r=json.load(open('/tmp/byeol-historical-report.json'))
 print(r['tool']['version'], r['dataset']['status'], r['catalog']['skill_count'], r['metrics']['mrr'])
 PY
 ```
-Expected: `0.7.1 historical 3132 <number>` (skill_count may differ by environment).
+Expected: `0.7.0 historical 3132 <number>` (skill_count may differ by environment).
+The final committed report must say `0.7.1`.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Commit the candidate set**
 
 ```bash
-git add eval/live-2026-12-10.json eval/reports/2026-12-10-real-en-40.json eval/manifest.json
-git commit -m "test(eval): seed candidate set and historical baseline report"
+git add eval/live-2026-12-10.json eval/manifest.json
+git commit -m "test(eval): seed current-catalog candidate set"
 ```
 
 ---
@@ -743,6 +747,7 @@ git commit -m "test(eval): seed candidate set and historical baseline report"
 - Modify: `docs/README.md`
 - Modify: `docs/development/testing.md`
 - Modify: `docs/plans/README.md`
+- Create: `eval/reports/2026-12-10-real-en-40.json`
 - Test: 전체
 
 **Interfaces:**
@@ -795,13 +800,18 @@ Run:
 - `cargo clippy --all-targets 2>&1 | grep -c '^warning'` → same 9 (no new).
 - `./scripts/e2e-labeling.sh` → `e2e ok`.
 - `./scripts/release-check.sh` → `release version ok: 0.7.1`.
-- `cargo run -q -- eval --set real-en-40 --save /tmp/report.json` → fields present; run twice → same `catalog.hash`.
+- **Final historical report (after the bump):**
+  `cargo run -q -- eval --set real-en-40 --save eval/reports/2026-12-10-real-en-40.json`
+  then verify `tool.version == "0.7.1"`, `dataset.status == "historical"`,
+  `dataset.frozen == true`, and running it twice yields the same `catalog.hash`.
+- `cargo run -q -- eval --set real-en-40 --save /tmp/report.json` → fields present;
+  run twice → same `catalog.hash`.
 - `cargo run -q -- status --json` → hash equals the report's `catalog.hash`.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add Cargo.toml Cargo.lock CHANGELOG.md README.md docs/
+git add Cargo.toml Cargo.lock CHANGELOG.md README.md docs/ eval/reports/2026-12-10-real-en-40.json
 git commit -m "release: v0.7.1 - evaluation reliability"
 ```
 
