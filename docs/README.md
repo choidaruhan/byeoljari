@@ -2,7 +2,7 @@
 title: Documentation
 type: overview
 status: approved
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # byeoljari Documentation
@@ -16,7 +16,7 @@ this page is the documentation map.
 | Item | State |
 |---|---|
 | `byeol` | v0.7.0, Rust CLI |
-| Skill library | 380 skills, local-first |
+| Skill library | 3,132 skills, local-first |
 | Surface | CLI only (no host adapter) |
 | Tests | 121 passing |
 | Real queries | `real-en-40` p@1 72.5%, r@5 97.5% |

@@ -2,7 +2,7 @@
 title: Testing and Evaluation
 type: guide
 status: approved
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Testing and Evaluation
@@ -65,11 +65,20 @@ cargo run -- stats --json
 `stats` reports query counts, the zero-result rate, average top1 score, top
 picks, and `loads` (how many skills were opened).
 
-Current baseline (2026-12-08):
+Current baseline (2026-12-10, 3,132 skills):
 
 | Set | p@1 | r@3 | r@5 |
 |---|---:|---:|---:|
-| `real-en-40` | 72.5% | 95.0% | 97.5% |
+| `real-en-40` | 47.5% | 67.5% | 82.5% |
+| `heldout-en-30` | 80.0% | — | 96.7% |
+| `fresh3-en` | 40.0% | — | 70.0% |
+| `dev-en` | 74.0% | — | 94.0% |
+
+The 2026-12-08 baseline measured `real-en-40` at 72.5 / 95.0 / 97.5 on a
+**380-skill** catalog. Do not compare numbers across catalog sizes; record the
+skill count with every measurement. At 3,132 skills, BM25 recall@20 on the same
+set is 97.5% (see `docs/benchmarks/2026-12-09-retrieval.md`), so the drop is
+concentrated in top-rank ordering, not candidate recall.
 
 ## Rules
 

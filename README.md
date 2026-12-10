@@ -364,6 +364,10 @@ The original JavaScript implementation is kept under `js/` for reference.
   discovered automatically. Pass them with `--root` or `BYEOLJARI_SKILLS`.
 - `npx skills check` reports hidden skills as "modified" because the frontmatter
   flag changes the content hash. Updates still work.
+- On Unix, piping a command's stdout into a reader that exits early (for example
+  `byeol misses | head`) can panic on `BrokenPipe`. Write to a file or consume the
+  full stream. A dependency-free SIGPIPE fix is deferred (stable `unix_sigpipe` is
+  not available on the current toolchain).
 
 ## Documentation
 
