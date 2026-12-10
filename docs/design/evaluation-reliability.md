@@ -124,15 +124,19 @@ catalog_hash = fnv1a64(domain + concatenated_fields)
   - `working`: 튜닝/개발용 셋(`dev-en`, `val-en`, `fresh*`). 공식 기준선이 아니다.
   - `candidate`: 라벨에서 승격한 탐색용 셋. 공식 비교에 쓰지 않는다.
   - `official`: 검증을 통과한 현재 카탈로그 기준선. `eval/reports/`에 보고서가 있다.
+  - `unknown`: manifest에 없는 set(오타, `--file` stem, 깨진 manifest). 기본 보고서처럼
+    보이지 않도록 명시적으로 표시한다.
 - `frozen: true`는 케이스 불변을 뜻하고, `historical`과 함께 쓴다.
 - `candidate → official` 승격 조건: **고유 query group 30개 이상, conflicting 0,
   invalid 0, 중복 query 0, expected skill 검증 통과, catalog hash 기록,
   `eval/reports/`의 기준선 보고서 존재, 사람 검토.** 자동 승격은 금지한다.
 
 - manifest는 **채점에 쓰지 않는다.** 보고서에 이름/버전/frozen을 붙이는 용도다.
-- manifest에 없는 set은 `{name, version: null, frozen: false}`로 기록한다.
-- `--file <path>`는 `{name: file stem, version: null, frozen: false}`.
-- manifest가 없거나 깨져도 평가는 실패하지 않는다(경고만).
+- manifest에 없는 set은 `{name: set, version: null, status: "unknown", frozen: false}`로 기록한다.
+- `--file <path>`는 `{name: file stem, version: null, status: "unknown", frozen: false}`.
+  텍스트 출력은 `dataset: <stem> (-, unknown, open)`처럼 상태를 드러낸다.
+- manifest가 없거나 깨져도 평가는 실패하지 않는다. 해당 set은 `status: unknown`으로
+  표시해 정상 보고서와 구분한다.
 
 ### 5.3 평가 보고서
 

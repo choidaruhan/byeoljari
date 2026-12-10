@@ -177,7 +177,7 @@ struct Manifest {
     sets: BTreeMap<String, DatasetMeta>,
 }
 
-/// Metadata for a known set, or a default carrying only the set name.
+/// Metadata for a known set, or an explicit `unknown` entry for any other set.
 pub fn dataset_meta(set: &str) -> DatasetMeta {
     dataset_meta_from_json(
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/manifest.json")),
@@ -185,10 +185,14 @@ pub fn dataset_meta(set: &str) -> DatasetMeta {
     )
 }
 
-/// Look up `set` in a `{"sets": {...}}` manifest; any failure falls back to defaults.
+/// Look up `set` in a `{"sets": {...}}` manifest.
+///
+/// Unknown sets and unreadable manifests return an explicit `unknown` status,
+/// so a typo or a missing manifest cannot masquerade as a normal report.
 pub fn dataset_meta_from_json(text: &str, set: &str) -> DatasetMeta {
     let fallback = DatasetMeta {
         name: set.to_string(),
+        status: Some("unknown".to_string()),
         ..DatasetMeta::default()
     };
     let Ok(manifest) = serde_json::from_str::<Manifest>(text) else {
@@ -388,15 +392,16 @@ mod tests {
         let unknown = dataset_meta_from_json(text, "nope");
         assert_eq!(unknown.name, "nope");
         assert_eq!(unknown.version, None);
-        assert_eq!(unknown.status, None);
+        assert_eq!(unknown.status.as_deref(), Some("unknown"));
         assert!(!unknown.frozen);
     }
 
     #[test]
-    fn broken_manifest_falls_back_to_defaults() {
+    fn broken_manifest_falls_back_to_unknown() {
         let m = dataset_meta_from_json("not json", "real-en-40");
         assert_eq!(m.name, "real-en-40");
-        assert_eq!(m.status, None);
+        assert_eq!(m.version, None);
+        assert_eq!(m.status.as_deref(), Some("unknown"));
         assert!(!m.frozen);
     }
 
