@@ -1378,6 +1378,7 @@ const LABEL_ALLOWED: &[&str] = &[
     "--seed",
     "--kind",
     "--include-eval",
+    "--include-duplicates",
     "--out",
     "--command",
 ];
@@ -1588,7 +1589,7 @@ fn free_path(path: &Path) -> PathBuf {
 fn cmd_export(args: &[String]) -> ExitCode {
     if let Err(e) = validate_args(
         args,
-        &["--export", "--out", "--command"],
+        &["--export", "--out", "--command", "--include-duplicates"],
         &["--out", "--command"],
         false,
     ) {
@@ -1602,6 +1603,12 @@ fn cmd_export(args: &[String]) -> ExitCode {
     }
     let (groups, _labels, _invalid_lines, _invalid_labels) = label_groups();
     let (cases, conflicted) = label::export_cases(&groups);
+    let include_duplicates = args.iter().any(|a| a == "--include-duplicates");
+    let (cases, skipped) = if include_duplicates {
+        (cases, 0)
+    } else {
+        label::dedupe_against_eval(cases, &eval_query_norms())
+    };
 
     let out = match value_of(args, "--out") {
         Some(path) => PathBuf::from(path),
@@ -1638,6 +1645,9 @@ fn cmd_export(args: &[String]) -> ExitCode {
             conflicted.len(),
             conflicted.join(", ")
         );
+    }
+    if skipped > 0 {
+        eprintln!("skipped duplicates: {skipped}");
     }
     ExitCode::SUCCESS
 }
@@ -2125,6 +2135,19 @@ mod tests {
         assert!(validate_args(&["--nope".into()], &["--list"], &[], true).is_err());
         assert!(validate_args(&["--nope".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_err());
         assert!(validate_args(&["--list".into()], LABEL_ALLOWED, LABEL_VALUED, true).is_ok());
+    }
+
+    #[test]
+    fn label_accepts_export_include_duplicates_flag() {
+        assert!(
+            validate_args(
+                &["--export".into(), "--include-duplicates".into()],
+                LABEL_ALLOWED,
+                LABEL_VALUED,
+                true
+            )
+            .is_ok()
+        );
     }
 
     #[test]

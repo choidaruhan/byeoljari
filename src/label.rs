@@ -623,6 +623,23 @@ pub fn export_cases(groups: &[Group]) -> (Vec<eval::Case>, Vec<String>) {
     (cases.into_iter().map(|(_, case)| case).collect(), conflicted)
 }
 
+/// Drop exported cases whose normalized query an embedded eval set already covers.
+///
+/// Order is preserved and the count of dropped cases is returned so the caller
+/// can tell the user how much of the export was redundant.
+pub fn dedupe_against_eval(
+    cases: Vec<eval::Case>,
+    excluded: &HashSet<String>,
+) -> (Vec<eval::Case>, usize) {
+    let before = cases.len();
+    let kept: Vec<eval::Case> = cases
+        .into_iter()
+        .filter(|case| !excluded.contains(&normalize_query(&case.query)))
+        .collect();
+    let skipped = before - kept.len();
+    (kept, skipped)
+}
+
 /// Which subcommand `byeol label` runs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Mode {
@@ -1141,6 +1158,28 @@ mod tests {
         excluded.insert("review jwt".to_string());
         let kept = retain_not_in(cands, &excluded);
         assert_eq!(kept, vec![("k2".to_string(), "new".to_string())]);
+    }
+
+    #[test]
+    fn dedupe_against_eval_skips_normalized_queries() {
+        let cases = vec![
+            eval::Case {
+                query: "Review  JWT".into(),
+                expected: vec!["a".into()],
+                domain: None,
+            },
+            eval::Case {
+                query: "new query".into(),
+                expected: vec!["b".into()],
+                domain: None,
+            },
+        ];
+        let mut excluded = std::collections::HashSet::new();
+        excluded.insert("review jwt".to_string());
+        let (kept, skipped) = dedupe_against_eval(cases, &excluded);
+        assert_eq!(skipped, 1);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].query, "new query");
     }
 
     #[test]
