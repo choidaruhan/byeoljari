@@ -42,15 +42,16 @@ Metrics are precision@1, recall@3, recall@5, MRR, and nDCG@5.
 `eval --save` writes a self-contained report that pins the catalog it measured:
 
 ```bash
-cargo run -- eval --set real-en-40 --save eval/reports/2026-12-10-real-en-40.json
-cargo run -- eval --set real-en-40 --save /tmp/report.json --force   # overwrite
+cargo run -- eval --set real-en-40 --save eval/reports/2026-12-10-real-en-40.json --force
+cargo run -- eval --set real-en-40 --save /tmp/byeol-report.json   # scratch copy
 ```
 
 A report contains `tool.version`, `evaluated_at`, `catalog {skill_count,total,hidden,hash}`,
 `dataset {name,version,status,frozen}`, metrics, and per-case results. Every report
-records the catalog hash, so two reports are comparable only when their hashes match;
-`byeol status --json` exposes the current hash. A hash mismatch means the catalog
-changed, not that the query set is wrong.
+records the catalog hash, so two reports are comparable only when their hashes match
+**and** no hidden skill changed; hidden edits are not captured by the hash (they still
+feed BM25 corpus statistics). `byeol status --json` exposes the current hash. A hash
+mismatch means the catalog changed, not that the query set is wrong.
 
 `eval/manifest.json` classifies each set:
 
@@ -61,8 +62,8 @@ changed, not that the query set is wrong.
 | `candidate` | New real-usage cases, not yet promoted or compared |
 | `official` | Promoted set used for release claims |
 
-Only historical baselines are committed to `eval/reports/`. Candidate reports stay
-local until a human promotes the set.
+Only historical and official baselines are committed to `eval/reports/`. Candidate
+reports stay local until a human promotes the set.
 
 ## Labeling
 
@@ -74,13 +75,16 @@ byeol label --list             # unlabeled search groups ready to judge
 byeol label --stats            # coverage: ready / unlabeled / conflicted
 byeol label <event_id> --verdict good --skills <id>
 byeol label --export           # write promotable eval cases to eval/labels-YYYY-MM-DD.json
+byeol label --export --include-duplicates   # keep queries already covered by an eval set
 byeol eval --file eval/fresh4-en.json
 ```
 
 `labels.jsonl` is append-only, and the unit of analysis is the `query_key`
 group; a group with conflicting labels is `conflicted` and never exported
-automatically. Labels live locally in `labels.jsonl`; only promoted
-`eval/*.json` files are committed.
+automatically. Export dedupes normalized queries against the embedded eval sets
+**and** `eval/*.json` in the current working directory, so run it from the repo
+root. Labels live locally in `labels.jsonl`; only promoted `eval/*.json` files
+are committed.
 
 ## Promotion Checklist
 

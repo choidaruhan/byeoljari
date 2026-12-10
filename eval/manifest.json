@@ -13,7 +13,7 @@
       "version": "2026-12-08",
       "status": "historical",
       "frozen": true,
-      "note": "380-skill historical baseline"
+      "note": "dataset originated at a 380-skill catalog; see catalog for this run"
     },
     "live-2026-12-10": { "version": "2026-12-10", "status": "candidate", "frozen": false }
   }

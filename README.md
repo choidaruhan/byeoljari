@@ -57,7 +57,7 @@ byeol find "review jwt" --root ~/team-skills   # extra or override roots
 byeol status           # effective skills, per-root counts, duplicates
 byeol status --json    # machine-readable catalog, including catalog_hash
 byeol eval --set heldout-en   # routing quality
-byeol eval --set real-en-40 --save eval/reports/2026-12-10-real-en-40.json  # reproducible report
+byeol eval --set real-en-40 --save /tmp/byeol-report.json  # reproducible report
 byeol stats                   # local query log summary
 byeol label --stats            # label coverage: ready / unlabeled / conflicted
 byeol label <event_id> --verdict bad --issue ranking_failure --skills <id>  # judge a real search

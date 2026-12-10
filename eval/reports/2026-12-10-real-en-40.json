@@ -2,7 +2,7 @@
   "tool": {
     "version": "0.7.1"
   },
-  "evaluated_at": "2026-12-10T04:43:55Z",
+  "evaluated_at": "2026-12-10T04:58:43Z",
   "catalog": {
     "skill_count": 3085,
     "total": 3132,
@@ -14,7 +14,7 @@
     "version": "2026-12-08",
     "status": "historical",
     "frozen": true,
-    "note": "380-skill historical baseline"
+    "note": "dataset originated at a 380-skill catalog; see catalog for this run"
   },
   "limit": 5,
   "metrics": {
@@ -44,7 +44,7 @@
       "r3": false,
       "r5": false,
       "mrr": 0.0,
-      "ndcg5": -0.0
+      "ndcg5": 0.0
     },
     {
       "query": "deploy cloudflare workers production git push release",
@@ -103,7 +103,7 @@
       "r3": false,
       "r5": false,
       "mrr": 0.0,
-      "ndcg5": -0.0
+      "ndcg5": 0.0
     },
     {
       "query": "PPT",
@@ -201,7 +201,7 @@
       "r3": false,
       "r5": false,
       "mrr": 0.0,
-      "ndcg5": -0.0
+      "ndcg5": 0.0
     },
     {
       "query": "debug",
@@ -258,7 +258,7 @@
       "r3": false,
       "r5": false,
       "mrr": 0.0,
-      "ndcg5": -0.0
+      "ndcg5": 0.0
     },
     {
       "query": "design: redesign existing dashboard interface",
@@ -279,7 +279,7 @@
       "r3": false,
       "r5": false,
       "mrr": 0.0,
-      "ndcg5": -0.0
+      "ndcg5": 0.0
     },
     {
       "query": "design: make UI less generic AI looking",
@@ -731,7 +731,7 @@
       "r3": false,
       "r5": false,
       "mrr": 0.0,
-      "ndcg5": -0.0
+      "ndcg5": 0.0
     },
     {
       "query": "design: review UI UX usability visual audit",
@@ -772,7 +772,7 @@
       "r3": false,
       "r5": false,
       "mrr": 0.0,
-      "ndcg5": -0.0
+      "ndcg5": 0.0
     },
     {
       "query": "resynchronizing docs after code change",

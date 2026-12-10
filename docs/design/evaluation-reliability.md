@@ -111,7 +111,7 @@ catalog_hash = fnv1a64(domain + concatenated_fields)
 ```json
 {
   "sets": {
-    "real-en-40": { "version": "2026-12-08", "status": "historical", "frozen": true, "note": "380-skill historical baseline" },
+    "real-en-40": { "version": "2026-12-08", "status": "historical", "frozen": true, "note": "dataset originated at a 380-skill catalog; see catalog for this run" },
     "dev-en": { "version": "2026-12-08", "status": "working", "frozen": false },
     "heldout-en-30": { "version": "2026-12-08", "status": "historical", "frozen": true },
     "live-2026-12-10": { "version": "2026-12-10", "status": "candidate", "frozen": false }
@@ -151,7 +151,7 @@ byeol eval --set real-en-40 --save eval/reports/2026-12-10-real-en-40.json
   "limit": 5,
   "metrics": { "total": 40, "p1": 19, "r3": 27, "r5": 33, "mrr": 0.61, "ndcg5": 0.64 },
   "cases": [
-    { "query": "...", "got": ["..."], "expected": ["..."], "p1": false, "r3": true, "r5": true, "mrr": 0.5, "ndcg5": 0.63 }
+    { "query": "...", "got": ["..."], "expect": ["..."], "p1": false, "r3": true, "r5": true, "mrr": 0.5, "ndcg5": 0.63 }
   ]
 }
 ```
