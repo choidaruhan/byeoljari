@@ -1,5 +1,6 @@
 //! byeoljari - find the right agent skill for the task, and load only that one.
 
+mod catalog;
 mod eval;
 mod judge;
 mod label;
