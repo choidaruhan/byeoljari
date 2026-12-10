@@ -620,6 +620,14 @@ fn eval_source_conflict(args: &[String]) -> bool {
     value_of(args, "--set").is_some() && value_of(args, "--file").is_some()
 }
 
+/// `--force` only exists to overwrite a `--save` target; alone it is ambiguous.
+fn force_requires_save(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "--force") && value_of(args, "--save").is_none() {
+        return Err("--force requires --save".into());
+    }
+    Ok(())
+}
+
 /// Write a report atomically, refusing to clobber an existing file without `force`.
 ///
 /// The temp file lives in the target's directory so the final `rename` stays on
@@ -674,6 +682,10 @@ fn run_eval(args: &[String]) -> ExitCode {
     }
     if eval_source_conflict(args) {
         eprintln!("byeol eval: use only one of --set or --file");
+        return ExitCode::from(2);
+    }
+    if let Err(e) = force_requires_save(args) {
+        eprintln!("byeol eval: {e}");
         return ExitCode::from(2);
     }
     let dataset = match value_of(args, "--file") {
@@ -2038,6 +2050,18 @@ mod tests {
         assert!(validate_args(&args, &["--set", "--file"], &["--set", "--file"], false).is_ok());
         assert!(eval_source_conflict(&args));
         assert!(!eval_source_conflict(&["--set".into(), "dev-en".into()]));
+    }
+
+    #[test]
+    fn eval_rejects_force_without_save() {
+        let args = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+        assert_eq!(
+            force_requires_save(&args(&["--force"])),
+            Err("--force requires --save".to_string())
+        );
+        assert!(force_requires_save(&args(&["--save", "r.json", "--force"])).is_ok());
+        assert!(force_requires_save(&args(&["--save", "r.json"])).is_ok());
+        assert!(force_requires_save(&args(&[])).is_ok());
     }
 
     #[test]
