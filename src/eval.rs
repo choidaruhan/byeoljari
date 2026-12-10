@@ -208,7 +208,36 @@ mod tests {
     #[test]
     fn duplicate_ids_are_counted_once() {
         let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        let (mrr, ndcg) = case_metrics(&v(&["a", "a", "x"]), &v(&["a", "a"]));
+        // Undeduped: dcg = 1 + 1/log2(3), idcg = 1, so nDCG would be ~1.63.
+        assert_eq!(case_metrics(&v(&["a", "a"]), &v(&["a"])), (1.0, 1.0));
+
+        // Undeduped: "a" would be rank 3, so MRR would be 1/3.
+        let (mrr, ndcg) = case_metrics(&v(&["x", "x", "a"]), &v(&["a"]));
+        assert!((mrr - 0.5).abs() < 1e-9);
+        assert!((ndcg - 1.0 / 3.0_f64.log2()).abs() < 1e-9);
+
+        // Repeated distractors collapse too, so "a" is rank 2, not rank 6.
+        let (mrr, ndcg) = case_metrics(&v(&["x", "x", "x", "x", "x", "a"]), &v(&["a"]));
+        assert!((mrr - 0.5).abs() < 1e-9);
+        assert!((ndcg - 1.0 / 3.0_f64.log2()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn rank_six_counts_for_mrr_but_not_ndcg() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        // Distinct distractors, so rank 6 survives dedupe.
+        let (mrr, ndcg) = case_metrics(&v(&["x1", "x2", "x3", "x4", "x5", "a"]), &v(&["a"]));
+        assert!((mrr - 1.0 / 6.0).abs() < 1e-9);
+        assert_eq!(ndcg, 0.0);
+    }
+
+    #[test]
+    fn idcg_caps_at_five_expected() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let (mrr, ndcg) = case_metrics(
+            &v(&["a", "b", "c", "d", "e"]),
+            &v(&["a", "b", "c", "d", "e", "f"]),
+        );
         assert_eq!(mrr, 1.0);
         assert!((ndcg - 1.0).abs() < 1e-9);
     }
