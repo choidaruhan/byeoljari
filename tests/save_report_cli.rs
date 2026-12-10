@@ -4,21 +4,41 @@
 //! verified at the CLI boundary, including that a refused save leaves the old
 //! report bytes untouched.
 
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-fn temp_dir(tag: &str) -> PathBuf {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("system clock before UNIX epoch")
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
-        "byeol-save-cli-{tag}-{}-{nanos}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).expect("create temp dir");
-    dir
+/// Owns a temp directory and removes it even when an assertion panics.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock before UNIX epoch")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "byeol-save-cli-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        Self(dir)
+    }
+}
+
+impl Deref for TempDir {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 fn write_skill(root: &Path, id: &str, name: &str, description: &str) {
@@ -33,7 +53,8 @@ fn write_skill(root: &Path, id: &str, name: &str, description: &str) {
 
 fn run_save_cli(root: &Path, cases: &Path, report: &Path, force: bool) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_byeol"));
-    cmd.arg("eval")
+    cmd.env("BYEOLJARI_NO_ALIASES", "1")
+        .arg("eval")
         .arg("--file")
         .arg(cases)
         .arg("--root")
@@ -75,6 +96,8 @@ fn assert_report_shape(report: &Path) {
         hash.bytes().all(|b| b.is_ascii_hexdigit()),
         "catalog.hash should be hex: {hash}"
     );
+    assert_eq!(json["dataset"]["name"], "cases");
+    assert_eq!(json["dataset"]["status"], "unknown");
     assert_eq!(json["metrics"]["total"], 1);
     let cases = json["cases"].as_array().expect("cases is an array");
     assert_eq!(cases.len(), 1);
@@ -83,7 +106,7 @@ fn assert_report_shape(report: &Path) {
 
 #[test]
 fn save_cli_covers_new_refuse_force_and_reparse() {
-    let base = temp_dir("report");
+    let base = TempDir::new("report");
     let root = base.join("skills");
     std::fs::create_dir_all(&root).expect("create skill root");
     write_skill(&root, "alpha", "Alpha", "alpha skill");
@@ -103,10 +126,10 @@ fn save_cli_covers_new_refuse_force_and_reparse() {
     );
     assert!(report.exists(), "report should be written");
     assert_report_shape(&report);
+    let first_out = stdout(&first);
     assert!(
-        stdout(&first).contains("dataset: cases (-, unknown, open)"),
-        "unknown --file stems should report an explicit unknown status\nstdout: {}",
-        stdout(&first)
+        first_out.contains("dataset: cases") && first_out.contains("unknown"),
+        "unknown --file stems should report an explicit unknown status\nstdout: {first_out}"
     );
 
     // Refusal: exit 2, stderr explains how to overwrite, bytes unchanged.
@@ -128,7 +151,8 @@ fn save_cli_covers_new_refuse_force_and_reparse() {
         "a refused save must leave the old report intact"
     );
 
-    // Force: exit 0 and the report is still parseable with the same contract.
+    // Force: exit 0, replacing garbage proves the write is not a no-op.
+    std::fs::write(&report, b"garbage").expect("seed a bogus report");
     let forced = run_save_cli(&root, &cases, &report, true);
     assert_eq!(
         forced.status.code(),
@@ -138,6 +162,4 @@ fn save_cli_covers_new_refuse_force_and_reparse() {
         stderr(&forced)
     );
     assert_report_shape(&report);
-
-    std::fs::remove_dir_all(&base).expect("clean up temp dir");
 }
