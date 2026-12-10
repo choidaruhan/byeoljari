@@ -92,6 +92,53 @@ pub fn cases_from_json(text: &str) -> Result<Vec<Case>, String> {
     serde_json::from_str(text).map_err(|e| e.to_string())
 }
 
+/// Provenance and trust level of one evaluation dataset.
+#[allow(dead_code)] // wired into `run`/the report by the next task
+#[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(default)]
+pub struct DatasetMeta {
+    pub name: String,
+    pub version: Option<String>,
+    pub status: Option<String>,
+    pub frozen: bool,
+    pub note: Option<String>,
+}
+
+#[allow(dead_code)] // used by `dataset_meta_from_json`
+#[derive(Deserialize)]
+struct Manifest {
+    #[serde(default)]
+    sets: BTreeMap<String, DatasetMeta>,
+}
+
+/// Metadata for a known set, or a default carrying only the set name.
+#[allow(dead_code)] // wired into `run`/the report by the next task
+pub fn dataset_meta(set: &str) -> DatasetMeta {
+    dataset_meta_from_json(
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/manifest.json")),
+        set,
+    )
+}
+
+/// Look up `set` in a `{"sets": {...}}` manifest; any failure falls back to defaults.
+#[allow(dead_code)] // wired into `run`/the report by the next task
+pub fn dataset_meta_from_json(text: &str, set: &str) -> DatasetMeta {
+    let fallback = DatasetMeta {
+        name: set.to_string(),
+        ..DatasetMeta::default()
+    };
+    let Ok(manifest) = serde_json::from_str::<Manifest>(text) else {
+        return fallback;
+    };
+    match manifest.sets.get(set) {
+        Some(meta) => DatasetMeta {
+            name: set.to_string(),
+            ..meta.clone()
+        },
+        None => fallback,
+    }
+}
+
 pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf]) -> EvalResult {
     let mut p1 = 0;
     let mut r3 = 0;
@@ -247,5 +294,38 @@ mod tests {
         let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         assert_eq!(case_metrics(&v(&["a"]), &v(&[])), (0.0, 0.0));
         assert_eq!(case_metrics(&v(&["x", "y"]), &v(&["a"])), (0.0, 0.0));
+    }
+
+    #[test]
+    fn dataset_meta_reads_known_and_unknown_sets() {
+        let text = r#"{"sets":{"x":{"version":"1","status":"historical","frozen":true}}}"#;
+        let x = dataset_meta_from_json(text, "x");
+        assert_eq!(x.name, "x");
+        assert_eq!(x.version.as_deref(), Some("1"));
+        assert_eq!(x.status.as_deref(), Some("historical"));
+        assert!(x.frozen);
+
+        let unknown = dataset_meta_from_json(text, "nope");
+        assert_eq!(unknown.name, "nope");
+        assert_eq!(unknown.version, None);
+        assert_eq!(unknown.status, None);
+        assert!(!unknown.frozen);
+    }
+
+    #[test]
+    fn broken_manifest_falls_back_to_defaults() {
+        let m = dataset_meta_from_json("not json", "real-en-40");
+        assert_eq!(m.name, "real-en-40");
+        assert_eq!(m.status, None);
+        assert!(!m.frozen);
+    }
+
+    #[test]
+    fn embedded_manifest_covers_every_eval_set() {
+        for set in crate::EVAL_SETS {
+            let m = dataset_meta(set);
+            assert!(m.version.is_some(), "{set} has no version in the manifest");
+            assert!(m.status.is_some(), "{set} has no status in the manifest");
+        }
     }
 }
