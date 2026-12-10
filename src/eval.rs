@@ -24,6 +24,8 @@ pub struct Row {
     pub p1: bool,
     pub r3: bool,
     pub r5: bool,
+    pub mrr: f64,
+    pub ndcg5: f64,
 }
 
 #[derive(Debug, Default, Serialize, Clone)]
@@ -40,8 +42,49 @@ pub struct EvalResult {
     pub p1: usize,
     pub r3: usize,
     pub r5: usize,
+    pub mrr: f64,
+    pub ndcg5: f64,
     pub by_domain: BTreeMap<String, DomainStat>,
     pub rows: Vec<Row>,
+}
+
+/// First-occurrence-preserving dedupe, so a repeated skill id counts once.
+fn dedupe(ids: &[String]) -> Vec<&str> {
+    let mut seen = std::collections::HashSet::new();
+    ids.iter()
+        .map(String::as_str)
+        .filter(|id| seen.insert(*id))
+        .collect()
+}
+
+/// Per-case `(mrr, ndcg@5)` with binary relevance over deduped ids.
+pub fn case_metrics(got: &[String], expected: &[String]) -> (f64, f64) {
+    let got = dedupe(got);
+    let expected = dedupe(expected);
+    if expected.is_empty() {
+        return (0.0, 0.0);
+    }
+    let relevant = |id: &str| expected.contains(&id);
+
+    let mrr = got
+        .iter()
+        .position(|id| relevant(id))
+        .map(|rank| 1.0 / (rank as f64 + 1.0))
+        .unwrap_or(0.0);
+
+    let dcg: f64 = got
+        .iter()
+        .take(5)
+        .enumerate()
+        .filter(|(_, id)| relevant(id))
+        .map(|(i, _)| 1.0 / ((i as f64 + 2.0).log2()))
+        .sum();
+    let idcg: f64 = (1..=expected.len().min(5))
+        .map(|i| 1.0 / ((i as f64 + 1.0).log2()))
+        .sum();
+    let ndcg5 = if idcg > 0.0 { dcg / idcg } else { 0.0 };
+
+    (mrr, ndcg5)
 }
 
 /// Parse a JSON case list, as exported by `byeol label --export`.
@@ -53,6 +96,8 @@ pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf]) -> EvalResult {
     let mut p1 = 0;
     let mut r3 = 0;
     let mut r5 = 0;
+    let mut mrr = 0.0;
+    let mut ndcg5 = 0.0;
     let mut by_domain: BTreeMap<String, DomainStat> = BTreeMap::new();
     let mut rows = Vec::new();
     let skills = load_skills(roots);
@@ -81,6 +126,10 @@ pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf]) -> EvalResult {
         stat.r3 += is_r3 as usize;
         stat.r5 += is_r5 as usize;
 
+        let (case_mrr, case_ndcg5) = case_metrics(&ids, &c.expected);
+        mrr += case_mrr;
+        ndcg5 += case_ndcg5;
+
         rows.push(Row {
             query: c.query.clone(),
             domain,
@@ -89,14 +138,20 @@ pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf]) -> EvalResult {
             p1: is_p1,
             r3: is_r3,
             r5: is_r5,
+            mrr: case_mrr,
+            ndcg5: case_ndcg5,
         });
     }
 
+    let denom = cases.len() as f64;
+    let mean = |sum: f64| if denom > 0.0 { sum / denom } else { 0.0 };
     EvalResult {
         total: cases.len(),
         p1,
         r3,
         r5,
+        mrr: mean(mrr),
+        ndcg5: mean(ndcg5),
         by_domain,
         rows,
     }
@@ -127,5 +182,41 @@ mod tests {
         let cases = cases_from_json(text).unwrap();
         assert_eq!(cases.len(), 1);
         assert_eq!(cases[0].expected, vec!["a"]);
+    }
+
+    #[test]
+    fn case_metrics_handles_rank_and_misses() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(case_metrics(&v(&["a", "x"]), &v(&["a"])), (1.0, 1.0));
+
+        let (mrr, ndcg) = case_metrics(&v(&["x", "a"]), &v(&["a"]));
+        assert!((mrr - 0.5).abs() < 1e-9);
+        assert!((ndcg - 1.0 / 3.0_f64.log2()).abs() < 1e-9);
+
+        assert_eq!(case_metrics(&v(&["x"]), &v(&["a"])), (0.0, 0.0));
+        assert_eq!(case_metrics(&v(&[]), &v(&[])), (0.0, 0.0));
+    }
+
+    #[test]
+    fn case_metrics_counts_multiple_expected_hits() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let (mrr, ndcg) = case_metrics(&v(&["a", "b", "x"]), &v(&["a", "b"]));
+        assert_eq!(mrr, 1.0);
+        assert!((ndcg - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn duplicate_ids_are_counted_once() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let (mrr, ndcg) = case_metrics(&v(&["a", "a", "x"]), &v(&["a", "a"]));
+        assert_eq!(mrr, 1.0);
+        assert!((ndcg - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn no_expected_or_no_hit_is_zero() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(case_metrics(&v(&["a"]), &v(&[])), (0.0, 0.0));
+        assert_eq!(case_metrics(&v(&["x", "y"]), &v(&["a"])), (0.0, 0.0));
     }
 }

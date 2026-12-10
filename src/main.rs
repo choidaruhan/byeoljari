@@ -717,6 +717,8 @@ fn run_eval(args: &[String]) -> ExitCode {
     println!("precision@1: {}/{} ({})", result.p1, result.total, pct(result.p1));
     println!("recall@3:    {}/{} ({})", result.r3, result.total, pct(result.r3));
     println!("recall@5:    {}/{} ({})", result.r5, result.total, pct(result.r5));
+    println!("mrr:         {:.3}", result.mrr);
+    println!("ndcg@5:      {:.3}", result.ndcg5);
 
     if result.by_domain.len() > 1 || !result.by_domain.contains_key("all") {
         println!("\nby domain:");
