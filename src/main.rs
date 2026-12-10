@@ -65,7 +65,7 @@ usage:
   byeol find \"<task>\" [--limit 5] [--json] [--all] [--root <path>]...
   byeol recommend \"<task>\" [--limit 5] [--judge [--judge-cmd <cmd>]] [--judge-topk 20] [--root <path>]...
   byeol load <id> [--json] [--root <path>]...
-  byeol status [--root <path>]...
+  byeol status [--json] [--root <path>]...
   byeol eval [--verbose] [--json] [--set <name>|--file <path>] [--save <path> [--force]] [--root <path>]...
   byeol stats [--json]
   byeol misses [--json] [--limit 20]
@@ -543,8 +543,31 @@ fn unmanaged_sources(home: &Path, roots: &[PathBuf]) -> Vec<UnmanagedSource> {
     out
 }
 
+fn status_payload(
+    skills: usize,
+    definitions: usize,
+    hidden: usize,
+    visible: usize,
+    hash: &str,
+    roots: &[(String, usize)],
+    duplicates: &[String],
+) -> serde_json::Value {
+    json!({
+        "skills": skills,
+        "definitions": definitions,
+        "hidden": hidden,
+        "visible": visible,
+        "catalog_hash": hash,
+        "roots": roots
+            .iter()
+            .map(|(path, skills)| json!({"path": path, "skills": skills}))
+            .collect::<Vec<_>>(),
+        "duplicates": duplicates,
+    })
+}
+
 fn run_status(args: &[String]) -> ExitCode {
-    if let Err(e) = validate_args(args, &["--root"], &["--root"], false) {
+    if let Err(e) = validate_args(args, &["--json", "--root"], &["--root"], false) {
         eprintln!("byeol status: {e}");
         return ExitCode::from(2);
     }
@@ -554,9 +577,32 @@ fn run_status(args: &[String]) -> ExitCode {
         return ExitCode::from(1);
     }
     let s = visibility::status(&roots);
+    let catalog = catalog::info(&search::load_skills(&roots));
+    if args.iter().any(|a| a == "--json") {
+        let roots: Vec<(String, usize)> = s
+            .roots
+            .iter()
+            .map(|r| (r.path.display().to_string(), r.skills))
+            .collect();
+        let payload = status_payload(
+            s.total,
+            s.definitions,
+            s.self_hidden,
+            s.visible,
+            &catalog.hash,
+            &roots,
+            &s.duplicates,
+        );
+        println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+        return ExitCode::SUCCESS;
+    }
     println!("skills: {} effective ({} definitions)", s.total, s.definitions);
     println!("hidden by the skill itself: {}", s.self_hidden);
     println!("visible now: {}", s.visible);
+    println!(
+        "catalog: {} visible, hash {}",
+        catalog.skill_count, catalog.hash
+    );
     println!("roots:");
     for r in &s.roots {
         println!("  {:<4} {}", r.skills, r.path.display());
@@ -2335,5 +2381,22 @@ mod tests {
         let s = summarize(&rows);
         assert_eq!(s.zero, 2);
         assert_eq!(s.misses, vec![("missing".to_string(), 2)]);
+    }
+
+    #[test]
+    fn status_json_matches_catalog_hash() {
+        let root = std::env::temp_dir().join(format!("byeol-status-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("alpha")).unwrap();
+        std::fs::write(
+            root.join("alpha").join("SKILL.md"),
+            "---\nname: Alpha\ndescription: alpha skill\n---\nbody\n",
+        )
+        .unwrap();
+        let skills = search::load_skills(std::slice::from_ref(&root));
+        let c = catalog::info(&skills);
+        let payload = status_payload(1, 1, 0, 1, &c.hash, &[], &[]);
+        assert_eq!(payload["catalog_hash"], c.hash);
+        assert_eq!(payload["skills"], 1);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
