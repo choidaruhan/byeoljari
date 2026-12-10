@@ -123,6 +123,12 @@ fn dedupe(ids: &[String]) -> Vec<&str> {
         .collect()
 }
 
+/// Whether any of the first `k` retrieved ids is expected. Recall@k boundary,
+/// so a hit at rank `k + 1` never counts.
+pub fn hit_at(got: &[String], expected: &[String], k: usize) -> bool {
+    got.iter().take(k).any(|id| expected.contains(id))
+}
+
 /// Per-case `(mrr, ndcg@5)` with binary relevance over deduped ids.
 pub fn case_metrics(got: &[String], expected: &[String]) -> (f64, f64) {
     let got = dedupe(got);
@@ -223,8 +229,8 @@ pub fn run(cases: &[Case], limit: usize, roots: &[PathBuf], dataset: DatasetMeta
         hits.truncate(limit);
         let ids: Vec<String> = hits.iter().map(|h| h.id.clone()).collect();
         let is_p1 = ids.first().map(|id| c.expected.contains(id)).unwrap_or(false);
-        let is_r3 = ids.iter().take(3).any(|id| c.expected.contains(id));
-        let is_r5 = ids.iter().any(|id| c.expected.contains(id));
+        let is_r3 = hit_at(&ids, &c.expected, 3);
+        let is_r5 = hit_at(&ids, &c.expected, 5);
         if is_p1 {
             p1 += 1;
         }
@@ -347,6 +353,35 @@ mod tests {
         let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         // Distinct distractors, so rank 6 survives dedupe.
         let (mrr, ndcg) = case_metrics(&v(&["x1", "x2", "x3", "x4", "x5", "a"]), &v(&["a"]));
+        assert!((mrr - 1.0 / 6.0).abs() < 1e-9);
+        assert_eq!(ndcg, 0.0);
+    }
+
+    #[test]
+    fn hit_at_respects_the_rank_boundary() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let expect = v(&["a"]);
+        let at_rank = |rank: usize| {
+            let mut got = v(&["x1", "x2", "x3", "x4", "x5", "x6"]);
+            got[rank - 1] = "a".to_string();
+            got
+        };
+
+        assert!(hit_at(&at_rank(5), &expect, 5));
+        assert!(!hit_at(&at_rank(6), &expect, 5));
+        assert!(hit_at(&at_rank(3), &expect, 3));
+        assert!(!hit_at(&at_rank(4), &expect, 3));
+    }
+
+    #[test]
+    fn rank_six_hit_is_not_recall_at_five() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let got = v(&["x1", "x2", "x3", "x4", "x5", "a"]);
+        let expect = v(&["a"]);
+
+        assert!(!hit_at(&got, &expect, 5));
+
+        let (mrr, ndcg) = case_metrics(&got, &expect);
         assert!((mrr - 1.0 / 6.0).abs() < 1e-9);
         assert_eq!(ndcg, 0.0);
     }
